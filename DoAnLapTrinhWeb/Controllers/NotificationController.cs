@@ -29,10 +29,10 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 string role = (Session["UserRole"]?.ToString() ?? "").Trim();
                 bool isAdminOrStaff = (role == "R01" || role == "R02");
+                if (role == "R01") RefreshAttendance();
 
                 // Truy vấn thông báo thuộc về người dùng
-                var query = db.Notifications.AsQueryable();
-                query = query.Where(n => n.UserId == userId);
+                var query = VisibleNotifications(userId, isAdminOrStaff);
                 int totalUnread = query.Count(n => n.ReadAt == null);
 
                 // Lọc tab "Chưa đọc" nếu người dùng chọn
@@ -57,7 +57,7 @@ namespace DoAnLapTrinhWeb.Controllers
                         TimeAgo = FormatTimeAgo(n.CreatedAt),
                         CreatedAt = n.CreatedAt.ToString("HH:mm dd/MM/yyyy"),
                         IconInfo = GetIconInfo(n.Type),
-                        Link = GetTargetLink(n.Type, n.ReferenceId, isAdminOrStaff)
+                        Link = GetTargetLink(n, isAdminOrStaff)
                     })
                     .ToList();
 
@@ -152,8 +152,9 @@ namespace DoAnLapTrinhWeb.Controllers
 
             string role = (Session["UserRole"]?.ToString() ?? "").Trim();
             bool isAdminOrStaff = (role == "R01" || role == "R02");
+            if (role == "R01") RefreshAttendance();
 
-            var query = db.Notifications.Where(n => n.UserId == userId);
+            var query = VisibleNotifications(userId, isAdminOrStaff);
 
             ViewBag.TotalUnread = query.Count(n => n.ReadAt == null);
             ViewBag.CurrentFilter = filter;
@@ -175,7 +176,32 @@ namespace DoAnLapTrinhWeb.Controllers
                 .OrderByDescending(n => n.CreatedAt)
                 .ToList();
 
+            ViewBag.Links = notifications.ToDictionary(n => n.Id, n => GetTargetLink(n, isAdminOrStaff));
+
             return View(notifications);
+        }
+
+        private IQueryable<Notification> VisibleNotifications(string userId, bool isStaff)
+        {
+            var query = db.Notifications.Where(n => n.UserId == userId);
+            if (!isStaff) return query;
+
+            var submittedIds = OrderRules.SubmittedOrders(db.Orders).Select(o => o.order_id);
+            return query.Where(n => n.Type != NotificationService.OrderStatusType ||
+                n.Title != NotificationService.NewOrderTitle || n.ReferenceId == null || submittedIds.Contains(n.ReferenceId));
+        }
+
+        private static void RefreshAttendance()
+        {
+            try
+            {
+                using (var context = new QUANLYBANTRASUAEntities())
+                    NotificationService.CheckMissedAttendance(context, DateTime.Now);
+            }
+            catch (Exception)
+            {
+                System.Diagnostics.Trace.TraceWarning("Missed attendance notifications could not be refreshed.");
+            }
         }
 
         // =========================================================================
@@ -203,6 +229,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 case "voucher":
                     return new { Icon = "bi-tag-fill", Color = "#e74c3c", Bg = "#fdf2f2", Label = "Khuyến mãi" };
                 case "inventory":
+                case "low_stock":
                     return new { Icon = "bi-box-seam-fill", Color = "#f39c12", Bg = "#fef9e7", Label = "Kho hàng" };
                 case "review":
                     return new { Icon = "bi-star-fill", Color = "#f1c40f", Bg = "#fffde7", Label = "Đánh giá" };
@@ -211,24 +238,31 @@ namespace DoAnLapTrinhWeb.Controllers
             }
         }
 
-        private string GetTargetLink(string type, string refId, bool isAdminOrStaff)
+        private string GetTargetLink(Notification notification, bool isAdminOrStaff)
         {
-            switch ((type ?? "").ToLower())
+            var refId = notification.ReferenceId?.Trim();
+            if (notification.ReferenceType == NotificationService.ShiftWeekReference && isAdminOrStaff)
+                return Url.Action("Schedule", "Shift", new { week = refId });
+            if (notification.ReferenceType == NotificationService.AttendanceReference && isAdminOrStaff)
+                return Url.Action("Index", "Shift", new { date = refId?.Split('|')[0] });
+
+            switch ((notification.Type ?? "").ToLowerInvariant())
             {
                 case "order_status":
                 case "order":
                     return string.IsNullOrWhiteSpace(refId)
                         ? Url.Action(isAdminOrStaff ? "Index" : "History", "Order")
-                        : Url.Action(isAdminOrStaff ? "Details" : "Tracking", "Order", new { id = refId.Trim() });
+                        : Url.Action(isAdminOrStaff ? "Details" : "Tracking", "Order", new { id = refId });
                 case "inventory":
-                    return "/Ingredient/Index";
+                case "low_stock":
+                    return isAdminOrStaff ? Url.Action("Index", "Ingredient") : null;
                 case "voucher":
                 case "promotion":
-                    return isAdminOrStaff ? "/Voucher/Index" : "/Menu/Index";
+                    return isAdminOrStaff ? Url.Action("Index", "Voucher") : Url.Action("Index", "Menu");
                 case "review":
-                    return "/Review/Index";
+                    return Url.Action("Index", "Review");
                 default:
-                    return "/Notification/Index";
+                    return null;
             }
         }
 

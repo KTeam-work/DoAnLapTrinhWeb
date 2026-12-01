@@ -1,33 +1,33 @@
-@* =========================================================================
-   PARTIAL VIEW: DROPDOWN THÔNG BÁO CHO HEADER / NAVBAR (LUMITEA)
-   ========================================================================= *@
-
-<div class="notification-wrapper dropdown">
+<div class="notification-wrapper">
     <!-- NÚT CHUÔNG THÔNG BÁO -->
     <button class="notification-trigger btn border-0 p-0 shadow-none position-relative"
             type="button"
-            id="notifDropdownBtn"
-            data-bs-toggle="dropdown"
-            data-bs-auto-close="outside"
+            id="notifDialogTrigger"
+            aria-haspopup="dialog"
+            aria-controls="notifDialog"
             aria-expanded="false"
+            aria-label="Thông báo"
             title="Thông báo">
-        <i class="bi bi-bell-fill"></i>
+        <i class="bi bi-bell-fill" aria-hidden="true"></i>
         <span class="notif-badge" id="notifBadge" style="display: none;">0</span>
     </button>
 
-    <!-- MENU DROPDOWN DANH SÁCH THÔNG BÁO -->
-    <div class="dropdown-menu dropdown-menu-end notif-dropdown-menu shadow-lg border-0 p-0"
-         aria-labelledby="notifDropdownBtn">
+    <dialog class="notif-dialog shadow-lg p-0" id="notifDialog" aria-labelledby="notifDialogTitle">
 
-        <!-- HEADER CỦA DROPDOWN -->
+        <!-- HEADER THÔNG BÁO -->
         <div class="notif-header d-flex align-items-center justify-content-between px-3 py-2">
             <div class="d-flex align-items-center gap-2">
-                <span class="notif-title fw-bold">Thông báo</span>
+                <h2 class="notif-title fw-bold mb-0" id="notifDialogTitle">Thông báo</h2>
                 <span class="badge rounded-pill notif-count-pill" id="notifUnreadPill" style="display: none;">0 mới</span>
             </div>
-            <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none notif-btn-readall" id="btnMarkAllRead">
-                <i class="bi bi-check2-all me-1"></i>Đọc tất cả
-            </button>
+            <div class="d-flex align-items-center gap-3">
+                <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none notif-btn-readall" id="btnMarkAllRead">
+                    <i class="bi bi-check2-all me-1" aria-hidden="true"></i>Đọc tất cả
+                </button>
+                <form method="dialog">
+                    <button type="submit" class="btn-close btn-close-white" aria-label="Đóng thông báo" autofocus></button>
+                </form>
+            </div>
         </div>
 
         <!-- FILTER TABS: TẤT CẢ / CHƯA ĐỌC -->
@@ -53,12 +53,12 @@
                 Xem tất cả thông báo <i class="bi bi-arrow-right ms-1"></i>
             </a>
         </div>
-    </div>
+    </dialog>
 </div>
 
 <style>
     /* =========================================================
-       CSS CHO DROPDOWN THÔNG BÁO LUMITEA
+       CSS CHO HỘP THÔNG BÁO LUMITEA
        ========================================================= */
     .notification-wrapper {
         position: relative;
@@ -129,27 +129,28 @@
         100% { transform: scale(1); }
     }
 
-    /* Menu dropdown */
-    .notif-dropdown-menu {
-        width: 380px;
-        max-width: 92vw;
-        border-radius: 16px !important;
+    .notif-dialog {
+        width: min(36rem, calc(100% - 2rem));
+        max-height: min(42rem, calc(100% - 2rem));
+        border: 1px solid var(--brand-border);
+        border-radius: 16px;
         overflow: hidden;
-        background: #ffffff;
-        box-shadow: 0 15px 45px rgba(26, 18, 12, 0.18) !important;
-        margin-top: 10px !important;
-        font-family: 'Quicksand', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        animation: dropdownFadeIn 0.2s ease-out;
+        background: #fff;
+        color: var(--brand-ink);
+        font-family: var(--brand-display);
+        line-height: 1.5;
     }
 
-    @@keyframes dropdownFadeIn {
-        from { opacity: 0; transform: translateY(-8px); }
-        to { opacity: 1; transform: translateY(0); }
+    .notif-dialog[open] {
+        display: flex;
+        flex-direction: column;
     }
+
+    .notif-dialog::backdrop { background: rgba(22, 30, 47, .45); }
 
     /* Header */
     .notif-header {
-        background: linear-gradient(135deg, #2b170b 0%, #432412 100%);
+        background: var(--brand-wine);
         color: #ffffff;
     }
 
@@ -159,8 +160,8 @@
     }
 
     .notif-count-pill {
-        background: #f1b44c;
-        color: #2b170b;
+        background: var(--brand-peach);
+        color: var(--brand-wine);
         font-size: 11px;
         font-weight: 700;
         padding: 3px 8px;
@@ -168,7 +169,7 @@
 
     .notif-btn-readall {
         font-size: 11.5px;
-        color: #f1b44c !important;
+        color: var(--brand-peach) !important;
         font-weight: 600;
         transition: opacity 0.2s;
     }
@@ -180,7 +181,7 @@
 
     /* Tabs */
     .notif-tabs {
-        background: #faf7f2;
+        background: var(--brand-soft);
         gap: 8px;
     }
 
@@ -197,13 +198,13 @@
     }
 
     .notif-tab.active {
-        background: #c08253;
+        background: var(--brand-accent-text);
         color: #ffffff;
     }
 
     /* Container danh sách */
     .notif-list-container {
-        max-height: 380px;
+        min-height: 0;
         overflow-y: auto;
     }
 
@@ -234,8 +235,8 @@
     }
 
     .notif-item.unread {
-        background: #fff9f0;
-        border-left: 3.5px solid #c08253;
+        background: var(--brand-canvas);
+        border-left: 3.5px solid var(--brand-accent-text);
     }
 
     .notif-icon-box {
@@ -285,7 +286,7 @@
         width: 8px;
         height: 8px;
         border-radius: 50%;
-        background: #c08253;
+        background: var(--brand-accent-text);
         flex-shrink: 0;
         margin-top: 5px;
     }
@@ -311,11 +312,11 @@
 
     /* Footer */
     .notif-footer-link {
-        color: #c08253;
+        color: var(--brand-accent-text);
         transition: color 0.2s;
     }
     .notif-footer-link:hover {
-        color: #2b170b;
+        color: var(--brand-wine);
     }
 </style>
 
@@ -330,7 +331,7 @@
             const loading = document.getElementById('notifLoading');
             if (loading) loading.style.display = 'block';
 
-            fetch('/Notification/GetNotifications?limit=8&filter=' + encodeURIComponent(filter), {
+            fetch('@Url.Action("GetNotifications", "Notification")?limit=8&filter=' + encodeURIComponent(filter), {
                 method: 'GET',
                 headers: { 'Accept': 'application/json' }
             })
@@ -392,14 +393,14 @@
                 const unreadDot = item.IsRead ? '' : '<div class="notif-unread-dot"></div>';
 
                 html += `
-                    <div class="notif-item ${unreadClass}" data-id="${item.Id}" data-link="${item.Link}">
+                    <a class="notif-item ${unreadClass}" data-id="${item.Id}" href="${escapeHtml(item.Link) || '#'}">
                         <div class="notif-content">
                             <div class="notif-item-title">${escapeHtml(item.Title)}</div>
                             <div class="notif-item-msg">${escapeHtml(item.Message)}</div>
                             <div class="notif-item-time">${escapeHtml(item.TimeAgo)}</div>
                         </div>
                         ${unreadDot}
-                    </div>`;
+                    </a>`;
             });
 
             container.innerHTML = html;
@@ -407,12 +408,13 @@
             // Gắn sự kiện click vào từng thông báo
             container.querySelectorAll('.notif-item').forEach(el => {
                 el.addEventListener('click', function (e) {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
                     e.preventDefault();
                     const notifId = this.getAttribute('data-id');
-                    const link = this.getAttribute('data-link');
+                    const link = this.getAttribute('href');
 
                     // Gửi API đánh dấu đã đọc
-                    fetch('/Notification/MarkAsRead', {
+                    fetch('@Url.Action("MarkAsRead", "Notification")', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/x-www-form-urlencoded',
@@ -455,7 +457,7 @@
         if (btnMarkAll) {
             btnMarkAll.addEventListener('click', function (e) {
                 e.stopPropagation();
-                fetch('/Notification/MarkAllAsRead', {
+                fetch('@Url.Action("MarkAllAsRead", "Notification")', {
                     method: 'POST'
                 })
                 .then(res => res.json())
@@ -468,7 +470,7 @@
             });
         }
 
-        // Tải thông báo khi mở dropdown hoặc khi load trang
+        // Cập nhật số thông báo khi tải trang và khi mở hộp thông báo.
         document.addEventListener('DOMContentLoaded', function () {
             loadNotifications();
 
@@ -478,11 +480,15 @@
             }, 30000);
         });
 
-        const notifDropdownBtn = document.getElementById('notifDropdownBtn');
-        if (notifDropdownBtn) {
-            notifDropdownBtn.addEventListener('show.bs.dropdown', function () {
-                loadNotifications(currentFilter);
-            });
-        }
+        const trigger = document.getElementById('notifDialogTrigger');
+        const dialog = document.getElementById('notifDialog');
+        trigger.addEventListener('click', function () {
+            dialog.showModal();
+            trigger.setAttribute('aria-expanded', 'true');
+            loadNotifications(currentFilter);
+        });
+        dialog.addEventListener('close', function () {
+            trigger.setAttribute('aria-expanded', 'false');
+        });
     })();
 </script>

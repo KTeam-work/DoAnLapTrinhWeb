@@ -21,6 +21,11 @@ namespace DoAnLapTrinhWeb.Services
             string.IsNullOrWhiteSpace(userId) ? db.Orders.Where(o => false) :
                 db.Orders.Where(o => o.user_id == userId || (o.user_id == null && o.Customer.user_id == userId));
 
+        internal static IQueryable<Order> SubmittedOrders(IQueryable<Order> orders) =>
+            orders.Where(o => (o.status != "Pending" && o.status != "Cancelled") ||
+                !o.Payments.Any(p => p.payment_method == "VNPay" &&
+                    p.payment_status != "Paid" && p.payment_status != "Refunded"));
+
         internal static Order LockOrder(QUANLYBANTRASUAEntities db, string orderId) =>
             db.Orders.SqlQuery("SELECT * FROM dbo.Orders WITH (UPDLOCK, HOLDLOCK) WHERE order_id = @p0", orderId)
                 .SingleOrDefault();
@@ -122,6 +127,23 @@ namespace DoAnLapTrinhWeb.Services
             });
         }
 
+        // The caller holds the order lock for the duration of its transaction.
+        internal static void CancelUnpaidVnPay(QUANLYBANTRASUAEntities db, Order order, Payment payment, string actor)
+        {
+            if (order.status != "Pending" || payment.payment_method != "VNPay" ||
+                (payment.payment_status != "Pending" && payment.payment_status != "Failed")) return;
+
+            if (order.redeemed_points.GetValueOrDefault() > 0 && order.customer_id != null)
+            {
+                var customer = LockCustomer(db, order.customer_id);
+                if (customer != null) customer.loyalty_point += order.redeemed_points.Value;
+            }
+
+            payment.payment_status = "Failed";
+            order.status = "Cancelled";
+            RecordStatus(db, order, "Pending", actor);
+        }
+
         internal static bool CanTransition(Order order, string next)
         {
             bool delivery = order.delivery_type == "Delivery";
@@ -155,7 +177,12 @@ namespace DoAnLapTrinhWeb.Services
             if (customer != null)
             {
                 order.customer_id = customer.customer_id;
-                customer.loyalty_point += (int)(order.total_amount / 10000m);
+                var points = (int)(order.total_amount / 10000m);
+                customer.loyalty_point += points;
+                if (points > 0)
+                    NotificationService.Add(db, customer.user_id, "Bạn vừa nhận điểm thưởng",
+                        $"Đơn #{order.order_id.Trim()} đã cộng {points} điểm vào tài khoản của bạn.",
+                        NotificationService.OrderStatusType, order.order_id.Trim(), "Order");
             }
 
             details = details ?? db.OrderDetails.Where(d => d.order_id == order.order_id).ToList();
@@ -201,14 +228,25 @@ namespace DoAnLapTrinhWeb.Services
             foreach (var group in movements.GroupBy(m => m.ingredient_id).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
             {
                 var quantity = group.Sum(m => m.quantity);
-                var updated = db.Database.ExecuteSqlCommand(
+                var updated = db.Database.SqlQuery<StockDeduction>(
                     "UPDATE dbo.Ingredients SET quantity_in_stock = quantity_in_stock - @p0 " +
-                    "WHERE ingredient_id = @p1 AND status = 'Active' AND quantity_in_stock >= @p0", quantity, group.Key);
-                if (updated != 1)
-                    throw new InvalidOperationException("Tồn kho không đủ hoặc nguyên liệu đã ngừng dùng: " + group.First().Ingredient.name + ".");
+                    "OUTPUT inserted.quantity_in_stock AS Remaining, " +
+                    "CAST(CASE WHEN deleted.quantity_in_stock > inserted.min_threshold AND " +
+                    "inserted.quantity_in_stock <= inserted.min_threshold THEN 1 ELSE 0 END AS bit) AS CrossedThreshold " +
+                    "WHERE ingredient_id = @p1 AND status = 'Active' AND quantity_in_stock >= @p0", quantity, group.Key).SingleOrDefault();
+                var ingredient = group.First().Ingredient;
+                if (updated == null)
+                    throw new InvalidOperationException("Tồn kho không đủ hoặc nguyên liệu đã ngừng dùng: " + ingredient.name + ".");
+                if (updated.CrossedThreshold) NotificationService.AddLowStock(db, ingredient, updated.Remaining);
             }
 
             db.InventoryTransactions.AddRange(movements);
+        }
+
+        private sealed class StockDeduction
+        {
+            public decimal Remaining { get; set; }
+            public bool CrossedThreshold { get; set; }
         }
     }
 }

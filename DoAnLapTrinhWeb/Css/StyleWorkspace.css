@@ -103,7 +103,6 @@
 .workspace-nav .dropdown-item[aria-current] { background: var(--brand-soft); color: var(--brand-wine); font-weight: 700; }
 
 .workspace-nav .notification-trigger:hover { color: var(--brand-peach); }
-.workspace-nav .notif-dropdown-menu { width: min(380px, calc(100vw - 24px)); font-family: var(--brand-display); }
 .workspace-nav .notif-header { background: var(--brand-wine); }
 .workspace-nav .notif-count-pill { background: var(--brand-peach); color: var(--brand-wine); }
 .workspace-nav .notif-btn-readall { color: var(--brand-peach) !important; }
@@ -192,9 +191,5 @@
         white-space: normal;
         text-align: left;
         line-height: 1.15;
-    }
-    .workspace-nav .notif-dropdown-menu[data-bs-popper] {
-        position: fixed;
-        inset: var(--workspace-nav-height) 12px auto auto;
     }
 }

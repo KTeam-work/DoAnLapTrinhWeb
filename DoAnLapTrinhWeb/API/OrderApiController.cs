@@ -23,7 +23,7 @@ namespace DoAnLapTrinhWeb.API
         {
             try
             {
-                var query = RequestAccess.IsStaff(Session) ? db.Orders.AsQueryable() :
+                var query = RequestAccess.IsStaff(Session) ? OrderRules.SubmittedOrders(db.Orders) :
                     OrderRules.OwnedOrders(db, RequestAccess.UserId(Session));
 
                 if (!string.IsNullOrEmpty(customerId))
@@ -181,7 +181,8 @@ namespace DoAnLapTrinhWeb.API
                 }
             }
 
-            NotificationService.NotifyNewOrder(order.order_id);
+            if (method != "VNPay" || order.total_amount == 0m)
+                NotificationService.NotifyNewOrder(order.order_id);
             return Json(new
             {
                 success = true, message = "Đã tạo đơn hàng",
@@ -194,8 +195,8 @@ namespace DoAnLapTrinhWeb.API
             });
         }
 
-        [HttpPut]
-        [Route("{id}/status")]
+        [AcceptVerbs(HttpVerbs.Post | HttpVerbs.Put)]
+        [Route("{id}/status", Name = "UpdateOrderStatus")]
         public JsonResult UpdateStatus(string id, string newStatus, string bankReference = null)
         {
             var actor = RequestAccess.UserId(Session);
@@ -224,19 +225,26 @@ namespace DoAnLapTrinhWeb.API
                     {
                         if (payment == null || payment.amount != order.total_amount)
                             throw new InvalidOperationException("Đơn hàng chưa có giao dịch khớp.");
-                        if (payment.payment_status != "Paid" && payment.payment_method != "Cash")
+                        if (payment.payment_status != "Paid")
                         {
-                            var reference = bankReference?.Trim();
-                            if (payment.payment_method != "Banking" || !RequestAccess.IsAdmin(Session) ||
-                                string.IsNullOrWhiteSpace(reference) || !Regex.IsMatch(reference, @"^[A-Za-z0-9_.-]{5,70}$"))
-                                throw new InvalidOperationException("Cần xác nhận giao dịch chuyển khoản trước khi nhận đơn.");
-                            var code = "BANK-" + reference.ToUpperInvariant();
-                            int used = db.Database.SqlQuery<int>(
-                                "SELECT COUNT(*) FROM dbo.Payments WITH (UPDLOCK, HOLDLOCK) WHERE transaction_code = @p0", code).Single();
-                            if (used > 0) throw new InvalidOperationException("Mã giao dịch đã được dùng cho đơn khác.");
-                            payment.transaction_code = code;
-                            payment.payment_status = "Paid";
-                            payment.paid_at = DateTime.Now;
+                            if (payment.payment_status != "Pending")
+                                throw new InvalidOperationException("Trạng thái thanh toán hiện tại không cho phép nhận đơn.");
+                            if (payment.payment_method != "Cash")
+                            {
+                                if (payment.payment_method != "Banking")
+                                    throw new InvalidOperationException("Chờ thanh toán qua VNPay trước khi nhận đơn.");
+                                var reference = bankReference?.Trim();
+                                if (!RequestAccess.IsAdmin(Session) || string.IsNullOrWhiteSpace(reference) ||
+                                    !Regex.IsMatch(reference, @"^[A-Za-z0-9_.-]{5,70}$"))
+                                    throw new InvalidOperationException("Cần quản trị viên đối soát chuyển khoản trước khi nhận đơn.");
+                                var code = "BANK-" + reference.ToUpperInvariant();
+                                int used = db.Database.SqlQuery<int>(
+                                    "SELECT COUNT(*) FROM dbo.Payments WITH (UPDLOCK, HOLDLOCK) WHERE transaction_code = @p0", code).Single();
+                                if (used > 0) throw new InvalidOperationException("Mã giao dịch đã được dùng cho đơn khác.");
+                                payment.transaction_code = code;
+                                payment.payment_status = "Paid";
+                                payment.paid_at = DateTime.Now;
+                            }
                         }
                     }
 

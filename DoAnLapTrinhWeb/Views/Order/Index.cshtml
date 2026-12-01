@@ -1,6 +1,6 @@
-﻿@model IEnumerable<DoAnLapTrinhWeb.Models.Order>
+@model IEnumerable<DoAnLapTrinhWeb.Models.Order>
 @{
-    ViewBag.Title = "Quản Lý Đơn Hàng";
+    ViewBag.Title = "Tất cả đơn hàng";
     bool canVerifyBank = (Session["UserRole"] as string)?.Trim() == "R01";
 
     // Tự động chọn Layout dựa trên quyền trong Session
@@ -30,12 +30,12 @@
                 <i class="bi bi-receipt"></i>
             </div>
             <div>
-                <h1 class="page-title">Quản lý Đơn hàng</h1>
+                <h1 class="page-title">Tất cả đơn hàng</h1>
                 <p class="page-subtitle">Xử lý và theo dõi các đơn đặt hàng từ khách hàng</p>
             </div>
         </div>
 
-        <button class="btn btn-tea" onclick="location.reload()">
+        <button type="button" class="btn btn-tea" onclick="location.reload()">
             <i class="bi bi-arrow-clockwise me-2"></i>
             Làm mới trang
         </button>
@@ -74,19 +74,20 @@
         <div class="filter-body">
             <div class="row g-4 align-items-end">
                 <div class="col-lg-7">
-                    <label class="form-label">Từ khóa</label>
+                    <label for="searchOrder" class="form-label">Từ khóa</label>
                     <div class="input-group">
                         <span class="input-group-text"><i class="bi bi-search"></i></span>
                         <input type="text" id="searchOrder" class="form-control" placeholder="Nhập mã đơn hàng hoặc tên khách..." />
                     </div>
                 </div>
                 <div class="col-lg-3">
-                    <label class="form-label">Trạng thái đơn</label>
-                    <select id="statusFilter" class="form-select">
+                    <label for="statusFilter" class="form-label">Trạng thái đơn</label>
+                    <select id="statusFilter" class="form-select" data-initial-status="@ViewBag.InitialStatus">
                         <option value="all">Tất cả trạng thái</option>
                         <option value="Pending">Chờ xác nhận</option>
                         <option value="Confirmed">Đã xác nhận</option>
                         <option value="Preparing">Đang pha chế</option>
+                        <option value="Ready">Chờ lấy nước</option>
                         <option value="Delivering">Đang giao hàng</option>
                         <option value="Completed">Hoàn thành</option>
                         <option value="Cancelled">Đã huỷ</option>
@@ -111,6 +112,7 @@
             </div>
         </div>
 
+        @Html.AntiForgeryToken()
         <div class="table-responsive">
             <table class="table align-middle text-nowrap">
                 <thead>
@@ -129,7 +131,7 @@
                     {
                         foreach (var item in Model)
                         {
-                            <tr>
+                            <tr data-order-status="@(item.status?.Trim())">
                                 <td>
                                     <span class="product-code">#@item.order_id.Trim()</span>
                                 </td>
@@ -154,114 +156,122 @@
                                     }
                                 </td>
                                 <td><strong class="text-danger">@item.total_amount.ToString("N0") đ</strong></td>
-                                <td>
-                                    @{
-                                        string badgeClass = "bg-secondary text-white";
-                                        string statusText = item.status;
-                                        string rawStatus = item.status;
+                                @{
+                                    string badgeClass = "bg-secondary text-white";
+                                    string rawStatus = item.status?.Trim();
+                                    string statusText = rawStatus;
 
-                                        switch (item.status)
-                                        {
-                                            case "Pending": badgeClass = "status-pending"; statusText = "Chờ xác nhận"; break;
-                                            case "Confirmed": badgeClass = "status-confirmed"; statusText = "Đã nhận đơn"; break;
-                                            case "Preparing": badgeClass = "status-preparing"; statusText = "Đang pha chế"; break;
-                                            case "Ready": badgeClass = "bg-info text-dark"; statusText = "Chờ lấy nước"; break;
-                                            case "Delivering": badgeClass = "status-delivering"; statusText = "Đang giao"; break;
-                                            case "Completed": badgeClass = "status-completed"; statusText = "Hoàn thành"; break;
-                                            case "Cancelled": badgeClass = "status-cancelled"; statusText = "Đã huỷ"; break;
-                                        }
+                                    switch (rawStatus)
+                                    {
+                                        case "Pending": badgeClass = "status-pending"; statusText = "Chờ xác nhận"; break;
+                                        case "Confirmed": badgeClass = "status-confirmed"; statusText = "Đã nhận đơn"; break;
+                                        case "Preparing": badgeClass = "status-preparing"; statusText = "Đang pha chế"; break;
+                                        case "Ready": badgeClass = "bg-info text-dark"; statusText = "Chờ lấy nước"; break;
+                                        case "Delivering": badgeClass = "status-delivering"; statusText = "Đang giao"; break;
+                                        case "Completed": badgeClass = "status-completed"; statusText = "Hoàn thành"; break;
+                                        case "Cancelled": badgeClass = "status-cancelled"; statusText = "Đã huỷ"; break;
                                     }
-                                    <span class="status-badge @badgeClass" data-status="@rawStatus">@statusText</span>
+                                    var payment = item.Payments.FirstOrDefault();
+                                    bool paid = payment?.payment_status == "Paid";
+                                    bool canCancel = (rawStatus == "Pending" || rawStatus == "Confirmed" || rawStatus == "Preparing") &&
+                                        !(paid && payment.amount > 0m);
+                                    bool verifyBank = false;
+                                    string nextStatus = null;
+                                    string actionLabel = null;
+                                    string paymentMessage = null;
+
+                                    switch (rawStatus)
+                                    {
+                                        case "Pending":
+                                            if (payment == null || payment.amount != item.total_amount)
+                                            {
+                                                paymentMessage = "Đơn hàng chưa có giao dịch khớp";
+                                            }
+                                            else if (paid || (payment.payment_method == "Cash" && payment.payment_status == "Pending"))
+                                            {
+                                                nextStatus = "Confirmed";
+                                                actionLabel = "Nhận đơn";
+                                            }
+                                            else if (payment.payment_method == "Banking" && payment.payment_status == "Pending")
+                                            {
+                                                if (canVerifyBank)
+                                                {
+                                                    nextStatus = "Confirmed";
+                                                    actionLabel = "Đối soát";
+                                                    verifyBank = true;
+                                                }
+                                                else
+                                                {
+                                                    paymentMessage = "Chờ quản trị viên đối soát";
+                                                }
+                                            }
+                                            else
+                                            {
+                                                paymentMessage = payment.payment_status == "Pending" ? "Chờ thanh toán qua VNPay" : "Kiểm tra trạng thái thanh toán";
+                                            }
+                                            break;
+                                        case "Confirmed":
+                                            nextStatus = "Preparing";
+                                            actionLabel = "Pha chế";
+                                            break;
+                                        case "Preparing":
+                                            if (item.delivery_type == "Delivery")
+                                            {
+                                                nextStatus = "Delivering";
+                                                actionLabel = "Giao hàng";
+                                            }
+                                            else
+                                            {
+                                                nextStatus = "Ready";
+                                                actionLabel = item.source == "POS" && item.pager_number.HasValue ? "Gọi món" : "Xong món";
+                                            }
+                                            break;
+                                        case "Ready":
+                                        case "Delivering":
+                                            nextStatus = "Completed";
+                                            actionLabel = "Hoàn tất";
+                                            break;
+                                    }
+                                }
+                                <td>
+                                    <span class="status-badge @badgeClass">@statusText</span>
+                                    @if (paymentMessage != null)
+                                    {
+                                        <div class="order-payment-note text-muted small">@paymentMessage</div>
+                                    }
                                 </td>
-                                <td class="text-center">
-                                    <div class="d-flex justify-content-center gap-2">
-                                        <!-- NÚT XEM CHI TIẾT -->
-                                        <a href="@Url.Action("Details", "Order", new { id = item.order_id.Trim() })"
-                                           class="btn btn-sm btn-outline-dark action-btn" title="Xem chi tiết">
-                                            <i class="bi bi-eye"></i>
-                                        </a>
-
-                                        @{
-                                            string src = (item.source ?? "").Trim();
-                                            string stt = (item.status ?? "").Trim();
-                                            string deliv = (item.delivery_type ?? "").Trim();
-                                        }
-
-                                        <!-- PHÂN LUỒNG THAO TÁC DỰA VÀO NGUỒN ĐƠN (SOURCE) -->
-                                        @if (src.Equals("Online", StringComparison.OrdinalIgnoreCase) || src.Equals("App", StringComparison.OrdinalIgnoreCase))
+                                <td class="text-center" data-update-url="@Url.RouteUrl("UpdateOrderStatus", new { id = item.order_id.Trim() })">
+                                    <div class="order-actions">
+                                        @if (nextStatus != null)
                                         {
-                                            // ==========================================
-                                            // LUỒNG 1: ĐƠN ONLINE / APP
-                                            // ==========================================
-                                            if (stt == "Pending")
-                                            {
-                                                var payment = item.Payments.FirstOrDefault();
-                                                if (payment != null && (payment.payment_method == "Cash" || payment.payment_status == "Paid"))
-                                                {
-                                                    <button type="button" class="btn btn-sm btn-warning action-btn text-dark fw-bold" onclick="updateOrderStatus('@item.order_id.Trim()', 'Confirmed')">Nhận đơn</button>
-                                                }
-                                                else if (payment?.payment_method == "Banking" && canVerifyBank)
-                                                {
-                                                    <button type="button" class="btn btn-sm btn-warning action-btn text-dark fw-bold" onclick="updateOrderStatus('@item.order_id.Trim()', 'Confirmed', true)">Đối soát chuyển khoản</button>
-                                                }
-                                                else
-                                                {
-                                                    <span class="text-muted small">Chờ xác nhận thanh toán</span>
-                                                }
-                                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="updateOrderStatus('@item.order_id.Trim()', 'Cancelled')">Hủy đơn</button>
-                                            }
-                                            else if (stt == "Confirmed")
-                                            {
-                                                <button class="btn btn-sm btn-primary action-btn fw-bold" style="color: #0d6efd !important; background-color: #eef5ff !important; border: 1.5px solid #0d6efd !important;" onclick="updateOrderStatus('@item.order_id.Trim()', 'Preparing')" title="Bắt đầu pha chế">
-                                                    <i class="bi bi-cup-straw"></i> <span>Pha chế</span>
-                                                </button>
-                                            }
-                                            else if (stt == "Preparing")
-                                            {
-                                                if (deliv == "Delivery")
-                                                {
-                                                    <button class="btn btn-sm btn-info action-btn text-dark fw-bold" style="color: #055160 !important; background-color: #ebfbff !important; border: 1.5px solid #0dcaf0 !important;" onclick="updateOrderStatus('@item.order_id.Trim()', 'Delivering')" title="Giao cho Shipper">
-                                                        <i class="bi bi-truck"></i> <span>Giao hàng</span>
-                                                    </button>
-                                                }
-                                                else
-                                                {
-                                                    <!-- NÚT RIÊNG CHO ONLINE - NHẬN TẠI QUÁN -->
-                                                    <button class="btn btn-sm btn-success action-btn fw-bold" style="color: #198754 !important; background-color: #eafaf1 !important; border: 1.5px solid #198754 !important;" onclick="updateOrderStatus('@item.order_id.Trim()', 'Ready')" title="Đã pha xong, chờ khách tới lấy">
-                                                        <i class="bi bi-bag-check"></i> <span>Xong món</span>
-                                                    </button>
-                                                }
-                                            }
-                                            else if (stt == "Delivering" || stt == "Ready")
-                                            {
-                                                <button class="btn btn-sm btn-dark action-btn fw-bold" style="color: #212529 !important; background-color: #f8f9fa !important; border: 1.5px solid #212529 !important;" onclick="updateOrderStatus('@item.order_id.Trim()', 'Completed')" title="Đã thu tiền / Hoàn tất">
-                                                    <i class="bi bi-check-all"></i> <span>Hoàn tất</span>
-                                                </button>
-                                            }
+                                            <button type="button" class="btn btn-sm order-primary-btn" data-next-status="@nextStatus"
+                                                    data-verify-bank="@(verifyBank ? "true" : null)" title="@(verifyBank ? "Đối soát chuyển khoản" : null)">
+                                                @actionLabel
+                                            </button>
                                         }
-                                        else
-                                        {
-                                            // ==========================================
-                                            // LUỒNG 2: ĐƠN TẠI QUẦY (POS CÓ THẺ RUNG)
-                                            // ==========================================
-                                            if (stt == "Preparing")
-                                            {
-                                                <!-- NÚT RIÊNG CHO POS THẺ RUNG -->
-                                                <button class="btn btn-sm btn-success action-btn fw-bold" style="color: #198754 !important; background-color: #eafaf1 !important; border: 1.5px solid #198754 !important;" onclick="updateOrderStatus('@item.order_id.Trim()', 'Ready')" title="Báo rung gọi khách">
-                                                    <i class="bi bi-bell-fill"></i> <span>Gọi món</span>
-                                                </button>
-                                            }
-                                            else if (stt == "Ready")
-                                            {
-                                                <button class="btn btn-sm btn-dark action-btn fw-bold" style="color: #212529 !important; background-color: #f8f9fa !important; border: 1.5px solid #212529 !important;" onclick="updateOrderStatus('@item.order_id.Trim()', 'Completed')" title="Khách đã lấy nước & trả thẻ">
-                                                    <i class="bi bi-check-all"></i> <span>Hoàn tất</span>
-                                                </button>
-                                            }
-                                        }
+                                        <div class="dropdown order-more">
+                                            <button type="button" class="btn btn-sm order-more-btn" data-bs-toggle="dropdown"
+                                                    aria-expanded="false" aria-label="Thao tác khác cho đơn @item.order_id.Trim()" title="Thao tác khác">
+                                                <i class="bi bi-three-dots" aria-hidden="true"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end">
+                                                <li>
+                                                    <a class="dropdown-item" href="@Url.Action("Details", "Order", new { id = item.order_id.Trim() })">Xem chi tiết</a>
+                                                </li>
+                                                @if (canCancel)
+                                                {
+                                                    <li><button type="button" class="dropdown-item text-danger" data-next-status="Cancelled">Hủy đơn</button></li>
+                                                }
+                                            </ul>
+                                        </div>
                                     </div>
+                                    <div class="order-action-error text-danger small mt-2" role="alert" hidden></div>
                                 </td>
                             </tr>
                         }
+                        <tr id="noMatchingOrders" hidden>
+                            <td colspan="7" class="text-center py-5 text-muted">Không tìm thấy đơn hàng phù hợp.</td>
+                        </tr>
                     }
                     else
                     {
@@ -278,71 +288,99 @@
     </div>
 </div>
 
-<!-- =========================================================
-     JAVASCRIPT XỬ LÝ LỌC & GỌI API CẬP NHẬT TRẠNG THÁI
-     ========================================================= -->
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
-    // Hàm gọi API thay đổi trạng thái đơn hàng
-    function updateOrderStatus(orderId, newStatus, verifyBank) {
-        const changes = { newStatus };
-        if (verifyBank) {
-            const reference = prompt("Đối chiếu đúng số tiền và nội dung chuyển khoản, sau đó nhập mã giao dịch ngân hàng.");
-            if (!reference || !reference.trim()) return;
-            changes.bankReference = reference.trim();
-        }
-        if (confirm("Xác nhận chuyển trạng thái cho đơn hàng " + orderId + "?")) {
-            $.ajax({
-                url: '@Url.Content("~/api/orders/")' + encodeURIComponent(orderId) + '/status',
-                type: 'PUT',
-                contentType: 'application/json',
-                data: JSON.stringify(changes),
-                success: function (res) {
-                    if (res.success) {
-                        alert(res.message);
-                        location.reload(); // Tải lại để lấy giao diện cập nhật
-                    } else {
-                        alert("Lỗi: " + res.message);
-                    }
-                },
-                error: function () {
-                    alert("Không thể kết nối đến máy chủ API.");
-                }
+    const orderTableBody = document.getElementById("orderTableBody");
+    const searchOrder = document.getElementById("searchOrder");
+    const statusFilter = document.getElementById("statusFilter");
+    const noMatchingOrders = document.getElementById("noMatchingOrders");
+    const token = document.querySelector(".product-table-card input[name='__RequestVerificationToken']").value;
+
+    document.addEventListener("DOMContentLoaded", function () {
+        orderTableBody.querySelectorAll(".order-more-btn").forEach(button => {
+            new bootstrap.Dropdown(button, {
+                popperConfig: config => ({ ...config, strategy: "fixed" })
             });
-        }
-    }
-
-    // Hàm Lọc Đơn Hàng bằng JavaScript (không cần reload trang)
-    function filterOrders() {
-        const keyword = document.getElementById("searchOrder").value.trim().toLowerCase();
-        const statusFilter = document.getElementById("statusFilter").value;
-        const rows = document.querySelectorAll("#orderTableBody tr");
-
-        rows.forEach(row => {
-            const codeEl = row.querySelector(".product-code");
-            if (!codeEl) return; // Bỏ qua dòng thông báo trống
-
-            const orderId = codeEl.textContent.toLowerCase();
-            const customer = row.querySelector(".customer-info").textContent.toLowerCase();
-            const status = row.querySelector(".status-badge").getAttribute("data-status");
-
-            const matchKeyword = !keyword || orderId.includes(keyword) || customer.includes(keyword);
-            const matchStatus = statusFilter === "all" || status === statusFilter;
-
-            if (matchKeyword && matchStatus) {
-                row.style.display = "";
-            } else {
-                row.style.display = "none";
-            }
         });
+    });
+
+    orderTableBody.addEventListener("click", async function (event) {
+        const button = event.target.closest("button[data-next-status]");
+        if (!button || button.disabled) return;
+
+        const cell = button.closest("td[data-update-url]");
+        const orderCode = cell.closest("tr").querySelector(".product-code").textContent;
+        const rowError = cell.querySelector(".order-action-error");
+        const buttons = cell.querySelectorAll("button[data-next-status]");
+        const changes = { newStatus: button.dataset.nextStatus };
+        rowError.hidden = true;
+
+        if (button.dataset.verifyBank === "true") {
+            const reference = prompt("Đối chiếu số tiền và nội dung chuyển khoản, sau đó nhập mã giao dịch ngân hàng.");
+            if (reference === null) return;
+            changes.bankReference = reference.trim();
+            if (!/^[A-Za-z0-9_.-]{5,70}$/.test(changes.bankReference)) {
+                rowError.textContent = "Mã giao dịch cần có 5–70 ký tự gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.";
+                rowError.hidden = false;
+                return;
+            }
+        }
+
+        if (!confirm("Xác nhận “" + button.textContent.trim() + "” cho đơn " + orderCode + "?")) return;
+
+        buttons.forEach(action => { action.disabled = true; });
+        try {
+            const response = await fetch(cell.dataset.updateUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-RequestVerificationToken": token
+                },
+                body: JSON.stringify(changes)
+            });
+            if (response.status === 401) throw new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+            if (response.status === 403) throw new Error("Yêu cầu bị từ chối. Hãy tải lại trang và kiểm tra quyền cập nhật đơn.");
+
+            const isJson = (response.headers.get("Content-Type") || "").includes("application/json");
+            const result = isJson ? await response.json() : null;
+            if (!response.ok || !result || !result.success) {
+                throw new Error(result?.message || "Không thể cập nhật đơn hàng. Vui lòng thử lại.");
+            }
+            location.reload();
+        } catch (error) {
+            rowError.textContent = error instanceof TypeError ? "Không thể kết nối máy chủ. Vui lòng thử lại." : error.message;
+            rowError.hidden = false;
+            buttons.forEach(action => { action.disabled = false; });
+        }
+    });
+
+    function filterOrders() {
+        const keyword = searchOrder.value.trim().toLowerCase();
+        let found = false;
+
+        orderTableBody.querySelectorAll("tr[data-order-status]").forEach(row => {
+            const orderId = row.querySelector(".product-code").textContent.toLowerCase();
+            const customer = row.querySelector(".customer-info").textContent.toLowerCase();
+            const status = row.dataset.orderStatus;
+
+            const matchKeyword = orderId.includes(keyword) || customer.includes(keyword);
+            const matchStatus = statusFilter.value === "all" || status === statusFilter.value;
+            row.hidden = !matchKeyword || !matchStatus;
+            found = found || !row.hidden;
+        });
+        if (noMatchingOrders) noMatchingOrders.hidden = found;
     }
 
-    document.getElementById("searchOrder").addEventListener("input", filterOrders);
-    document.getElementById("statusFilter").addEventListener("change", filterOrders);
+    if (Array.from(statusFilter.options).some(option => option.value === statusFilter.dataset.initialStatus)) {
+        statusFilter.value = statusFilter.dataset.initialStatus;
+        filterOrders();
+    }
+
+    searchOrder.addEventListener("input", filterOrders);
+    statusFilter.addEventListener("change", filterOrders);
 
     document.getElementById("btnReset").addEventListener("click", function () {
-        document.getElementById("searchOrder").value = "";
-        document.getElementById("statusFilter").value = "all";
+        searchOrder.value = "";
+        statusFilter.value = "all";
         filterOrders();
     });
 </script>

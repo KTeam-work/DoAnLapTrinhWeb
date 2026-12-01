@@ -118,7 +118,8 @@ namespace DoAnLapTrinhWeb.Services
                 case "CUSTOMER":
                     return action == "INDEX" || action == "DETAILS" || action == "ADDCUSTOMER" || action == "UPDATEPROFILE" ? "staff" : "admin";
                 case "SHIFT":
-                    return action == "ASSIGNSHIFT" || action == "DELETESHIFT" ? "admin" : "staff";
+                    return action == "ASSIGNSHIFT" || action == "DELETESHIFT" || action == "CHANGESHIFT" || action == "PUBLISHWEEK"
+                        ? "admin" : "staff";
                 case "INGREDIENT":
                 case "INVENTORY":
                     return "staff";
