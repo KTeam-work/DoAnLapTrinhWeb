@@ -1,0 +1,357 @@
+@model IEnumerable<DoAnLapTrinhWeb.Models.Notification>
+@{
+    ViewBag.Title = "Thông báo của tôi - LumiTea";
+    string role = (Session["UserRole"]?.ToString() ?? "").Trim();
+    if (role == "R02")
+    {
+        Layout = "~/Views/Shared/_StaffLayout.cshtml";
+    }
+    else if (role == "R01")
+    {
+        Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    }
+    else
+    {
+        Layout = "~/Views/Shared/_Layout.cshtml";
+    }
+
+    int totalUnread = ViewBag.TotalUnread ?? 0;
+    string currentFilter = ViewBag.CurrentFilter ?? "all";
+    bool isAdminOrStaff = (role == "R01" || role == "R02");
+}
+
+<style>
+    .notif-page-container {
+        max-width: 960px;
+        margin: 30px auto;
+        padding: 0 16px 50px;
+        font-family: 'Quicksand', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    .notif-page-card {
+        background: #ffffff;
+        border-radius: 20px;
+        border: 1px solid #ede7df;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.04);
+        overflow: hidden;
+    }
+
+    .notif-page-header {
+        background: linear-gradient(135deg, #2b170b 0%, #432412 100%);
+        color: #ffffff;
+        padding: 28px 32px;
+        position: relative;
+    }
+
+    .notif-page-title {
+        font-family: 'Fraunces', serif;
+        font-size: 26px;
+        font-weight: 700;
+        margin: 0 0 6px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .notif-page-sub {
+        font-size: 14px;
+        color: #d1c5bb;
+        margin: 0;
+    }
+
+    /* Filter Bar */
+    .notif-filter-bar {
+        background: #faf7f2;
+        padding: 14px 28px;
+        border-bottom: 1px solid #ede7df;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+    .notif-filter-pills {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .notif-filter-pill {
+        border: 1px solid #dfd7cc;
+        background: #ffffff;
+        color: #63564e;
+        padding: 6px 16px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: all 0.2s ease;
+    }
+
+    .notif-filter-pill:hover,
+    .notif-filter-pill.active {
+        background: #c08253;
+        color: #ffffff;
+        border-color: #c08253;
+    }
+
+    .btn-mark-all-page {
+        background: #ffffff;
+        border: 1px solid #dfd7cc;
+        color: #2b170b;
+        padding: 6px 14px;
+        border-radius: 12px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+
+    .btn-mark-all-page:hover {
+        background: #2b170b;
+        color: #ffffff;
+        border-color: #2b170b;
+    }
+
+    /* List items */
+    .notif-full-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 18px;
+        padding: 20px 28px;
+        border-bottom: 1px solid #f2ede7;
+        transition: background 0.2s ease;
+        position: relative;
+    }
+
+    .notif-full-item:last-child {
+        border-bottom: none;
+    }
+
+    .notif-full-item:hover {
+        background: #fbf9f6;
+    }
+
+    .notif-full-item.unread {
+        background: #fff9f0;
+        border-left: 4px solid #c08253;
+    }
+
+    .notif-full-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        font-size: 1.4rem;
+    }
+
+    .notif-full-body {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .notif-full-title {
+        font-size: 15.5px;
+        font-weight: 700;
+        color: #2b170b;
+        margin-bottom: 4px;
+    }
+
+    .notif-full-msg {
+        font-size: 14px;
+        color: #5f524a;
+        margin-bottom: 8px;
+        line-height: 1.5;
+    }
+
+    .notif-full-meta {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 12px;
+        color: #9c8e85;
+    }
+
+    .notif-action-btn {
+        padding: 6px 14px;
+        border-radius: 8px;
+        font-size: 12.5px;
+        font-weight: 600;
+        text-decoration: none;
+        background: #f4efe9;
+        color: #4a3b32;
+        border: 1px solid #e2dacd;
+        transition: 0.2s;
+        white-space: nowrap;
+    }
+
+    .notif-action-btn:hover {
+        background: #c08253;
+        color: #ffffff;
+        border-color: #c08253;
+    }
+
+    .notif-empty-box {
+        text-align: center;
+        padding: 60px 20px;
+        color: #9c8e85;
+    }
+
+    .notif-empty-box i {
+        font-size: 3.5rem;
+        color: #dfd7cc;
+        margin-bottom: 12px;
+        display: block;
+    }
+</style>
+
+<div class="notif-page-container">
+    <div class="notif-page-card">
+        <!-- HEADER -->
+        <div class="notif-page-header">
+            <h1 class="notif-page-title">
+                <i class="bi bi-bell-fill text-warning"></i>
+                Trung tâm Thông báo
+                @if (totalUnread > 0)
+                {
+                    <span class="badge rounded-pill bg-warning text-dark fs-6 ms-2">@totalUnread mới</span>
+                }
+            </h1>
+            <p class="notif-page-sub">Theo dõi cập nhật đơn hàng, chương trình ưu đãi và tin tức mới nhất từ LumiTea</p>
+        </div>
+
+        <!-- FILTER BAR -->
+        <div class="notif-filter-bar">
+            <div class="notif-filter-pills">
+                <a href="@Url.Action("Index", "Notification", new { filter = "all" })"
+                   class="notif-filter-pill @(currentFilter == "all" ? "active" : "")">
+                    Tất cả
+                </a>
+                <a href="@Url.Action("Index", "Notification", new { filter = "unread" })"
+                   class="notif-filter-pill @(currentFilter == "unread" ? "active" : "")">
+                    Chưa đọc (@totalUnread)
+                </a>
+                <a href="@Url.Action("Index", "Notification", new { filter = "order" })"
+                   class="notif-filter-pill @(currentFilter == "order" ? "active" : "")">
+                    Đơn hàng
+                </a>
+                <a href="@Url.Action("Index", "Notification", new { filter = "promo" })"
+                   class="notif-filter-pill @(currentFilter == "promo" ? "active" : "")">
+                    Ưu đãi
+                </a>
+            </div>
+
+            @if (totalUnread > 0)
+            {
+                <button type="button" class="btn-mark-all-page" id="btnPageMarkAll">
+                    Đánh dấu tất cả đã đọc
+                </button>
+            }
+        </div>
+
+        <!-- DANH SÁCH THÔNG BÁO -->
+        <div class="notif-full-list">
+            @if (Model != null && Model.Any())
+            {
+                foreach (var item in Model)
+                {
+                    bool isUnread = (item.ReadAt == null);
+                    string type = (item.Type ?? "System").ToLower();
+                    string link = "#";
+
+                    if (type == "order" || type == "order_status")
+                    {
+                        link = string.IsNullOrWhiteSpace(item.ReferenceId)
+                            ? Url.Action(isAdminOrStaff ? "Index" : "History", "Order")
+                            : Url.Action(isAdminOrStaff ? "Details" : "Tracking", "Order", new { id = item.ReferenceId.Trim() });
+                    }
+                    else if (type == "promotion" || type == "voucher")
+                    {
+                        link = isAdminOrStaff ? Url.Action("Index", "Voucher") : Url.Action("Index", "Menu");
+                    }
+                    else if (type == "inventory")
+                    {
+                        link = Url.Action("Index", "Ingredient");
+                    }
+
+                    <div class="notif-full-item @(isUnread ? "unread" : "")" id="notif-row-@item.Id">
+                        <div class="notif-full-body">
+                            <div class="notif-full-title">@item.Title</div>
+                            <div class="notif-full-msg">@item.Message</div>
+                            <div class="notif-full-meta">
+                                <span>@item.CreatedAt.ToString("HH:mm - dd/MM/yyyy")</span>
+                                @if (isUnread)
+                                {
+                                    <span class="badge bg-warning text-dark fw-bold">Chưa đọc</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Đã đọc</span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="d-flex flex-column align-items-end gap-2">
+                            @if (link != "#")
+                            {
+                                <a href="@link" class="notif-action-btn" onclick="markReadQuick(@item.Id)">
+                                    Xem chi tiết
+                                </a>
+                            }
+                            @if (isUnread)
+                            {
+                                <button type="button" class="btn btn-sm btn-link text-muted p-0 small text-decoration-none"
+                                        onclick="markReadQuick(@item.Id, this)">
+                                    Đánh dấu đã đọc
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="notif-empty-box">
+                    <i class="bi bi-bell-slash"></i>
+                    <h5 class="fw-bold text-dark">Chưa có thông báo nào</h5>
+                    <p class="small text-muted">Mọi thông báo về đơn hàng hoặc ưu đãi mới sẽ được cập nhật tại đây.</p>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<script>
+    function markReadQuick(id, btnEl) {
+        fetch('/Notification/MarkAsRead', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'id=' + encodeURIComponent(id)
+        }).then(res => res.json()).then(res => {
+            if (res.success && btnEl) {
+                const row = document.getElementById('notif-row-' + id);
+                if (row) {
+                    row.classList.remove('unread');
+                    btnEl.remove();
+                }
+            }
+        });
+    }
+
+    const btnPageMarkAll = document.getElementById('btnPageMarkAll');
+    if (btnPageMarkAll) {
+        btnPageMarkAll.addEventListener('click', function () {
+            fetch('/Notification/MarkAllAsRead', { method: 'POST' })
+                .then(res => res.json())
+                .then(res => {
+                    if (res.success) {
+                        location.reload();
+                    }
+                });
+        });
+    }
+</script>

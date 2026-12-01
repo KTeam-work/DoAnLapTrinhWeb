@@ -1,7 +1,16 @@
-﻿@model DoAnLapTrinhWeb.Models.Ingredient
+@model DoAnLapTrinhWeb.Models.Ingredient
 
 @{
     ViewBag.Title = "Chỉnh Sửa Nguyên Liệu";
+    string role = (Session["UserRole"]?.ToString() ?? "").Trim();
+    if (role == "R01" || role.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+    {
+        Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    }
+    else if (role == "R02")
+    {
+        Layout = "~/Views/Shared/_StaffLayout.cshtml";
+    }
 }
 
 <!DOCTYPE html>
@@ -203,6 +212,5 @@
 
     <!-- JS LIBS -->
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

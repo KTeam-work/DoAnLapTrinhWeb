@@ -178,21 +178,23 @@ namespace DoAnLapTrinhWeb.Controllers
                     return Json(new { success = false, message = "Thiếu thông tin sản phẩm hoặc nguyên liệu." });
                 }
 
-                if (quantity <= 0)
+                if (quantity <= 0 || quantity > 999999999.999m || decimal.Round(quantity, 3) != quantity)
                 {
-                    return Json(new { success = false, message = "Định lượng phải lớn hơn 0." });
+                    return Json(new { success = false, message = "Định lượng phải lớn hơn 0 và có tối đa ba chữ số thập phân." });
                 }
 
                 productId = productId.Trim();
                 ingredientId = ingredientId.Trim();
                 sizeId = string.IsNullOrWhiteSpace(sizeId) ? null : sizeId.Trim();
 
-                if (string.IsNullOrWhiteSpace(unit))
-                {
-                    var ing = db.Ingredients.Find(ingredientId);
-                    unit = ing != null ? ing.unit : "gram";
-                }
-                unit = unit.Trim();
+                var ingredient = db.Ingredients.FirstOrDefault(i => i.ingredient_id == ingredientId && i.status == "Active");
+                if (ingredient == null || !db.Products.Any(p => p.product_id == productId) ||
+                    (sizeId != null && !db.ProductSizes.Any(s => s.size_id == sizeId && s.product_id == productId)))
+                    return Json(new { success = false, message = "Sản phẩm, size hoặc nguyên liệu không hợp lệ." });
+
+                if (!string.IsNullOrWhiteSpace(unit) && !string.Equals(unit.Trim(), ingredient.unit.Trim(), StringComparison.OrdinalIgnoreCase))
+                    return Json(new { success = false, message = "Định lượng phải dùng đơn vị tồn kho: " + ingredient.unit + "." });
+                unit = ingredient.unit;
 
                 // Kiểm tra xem đã có công thức này chưa
                 var existRecipe = db.Recipes.FirstOrDefault(r => r.product_id == productId

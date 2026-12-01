@@ -1,13 +1,13 @@
-﻿:root {
-    --lumitea-green: #21554A;
-    --lumitea-green-hover: #194138;
-    --bg-light-cream: #fbf9f4;
-    --border-color: #e2ded4;
+:root {
+    --lumitea-green: var(--brand-accent-text);
+    --lumitea-green-hover: var(--brand-wine);
+    --bg-light-cream: var(--brand-canvas);
+    --border-color: var(--brand-border);
 }
 
 body {
     background-color: var(--bg-light-cream);
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-family: var(--brand-display);
     color: #333;
 }
 

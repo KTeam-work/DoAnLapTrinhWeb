@@ -22,18 +22,17 @@
 <style>
     /* CSS BỔ SUNG CHO BỐ CỤC MASTER-DETAIL GIỐNG POS */
     .pos-wrapper {
-        background-color: #f4f6f5;
-        min-height: calc(100vh - 60px);
+        background-color: var(--brand-canvas);
+        min-height: calc(100vh - var(--workspace-nav-height));
         display: flex;
         flex-direction: column;
-        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     }
 
     /* Top Header & Tabs */
     .pos-topbar {
         background: #ffffff;
         padding: 12px 24px 0 24px;
-        border-bottom: 1px solid #e5ebe8;
+        border-bottom: 1px solid var(--brand-border);
     }
 
     .pos-tabs {
@@ -52,10 +51,10 @@
         cursor: pointer;
     }
 
-    .pos-tab-item.active {
-        color: #198754;
-        border-bottom: 2px solid #198754;
-    }
+        .pos-tab-item.active {
+            color: var(--brand-accent-text);
+            border-bottom: 2px solid var(--brand-accent-text);
+        }
 
     /* Main 3-Column Workspace */
     .pos-main {
@@ -68,7 +67,7 @@
     .pos-sidebar {
         width: 320px;
         background: #ffffff;
-        border-right: 1px solid #e5ebe8;
+        border-right: 1px solid var(--brand-border);
         display: flex;
         flex-direction: column;
         height: calc(100vh - 135px);
@@ -101,23 +100,29 @@
         background-color: #f8faf9;
     }
 
-    .pos-product-item.active {
-        background-color: #e6f4ee;
-        border-color: #b7dfd0;
-    }
+        .pos-product-item.active {
+            background-color: var(--brand-soft);
+            border-color: var(--brand-border);
+        }
 
     .pos-item-thumb {
         width: 46px;
         height: 46px;
         border-radius: 10px;
-        background: #eaf3ef;
-        color: #20584f;
+        background: var(--brand-soft);
+        color: var(--brand-accent-text);
         display: flex;
         align-items: center;
         justify-content: center;
         font-size: 20px;
         flex-shrink: 0;
         overflow: hidden;
+    }
+
+    .pos-item-thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
     }
 
     /* Cột 2 & 3: Chi tiết bên phải */
@@ -132,7 +137,7 @@
         background: #ffffff;
         border-radius: 14px;
         padding: 20px;
-        border: 1px solid #e5ebe8;
+        border: 1px solid var(--brand-border);
         margin-bottom: 20px;
     }
 
@@ -166,11 +171,11 @@
         transition: all 0.2s;
     }
 
-    .status-toggle-btn.active-available {
-        background: #ffffff;
-        color: #198754;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.06);
-    }
+        .status-toggle-btn.active-available {
+            background: #ffffff;
+            color: var(--brand-accent-text);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.06);
+        }
 
     .status-toggle-btn.active-unavailable {
         background: #ffffff;
@@ -210,21 +215,22 @@
     .pos-footer {
         height: 60px;
         background: #ffffff;
-        border-top: 1px solid #e5ebe8;
+        border-top: 1px solid var(--brand-border);
         padding: 0 24px;
         display: flex;
         align-items: center;
         justify-content: space-between;
     }
+    .pos-filters .input-group { width: min(100%, 240px); }
+    .pos-filters .form-select { width: auto; max-width: 100%; }
 
-    .product-image-option {
-        border: 1px solid #e4ebe7 !important;
-        transition: .2s;
-    }
-
-    .product-image-option:hover {
-        border-color: #20584f !important;
-        box-shadow: 0 3px 12px rgba(32, 88, 79, .12);
+    @@media (max-width: 767.98px) {
+        .pos-main { flex-direction: column; overflow: visible; }
+        .pos-sidebar { width: 100%; height: auto; border-right: 0; }
+        .pos-product-list { max-height: 18rem; }
+        .pos-content { height: auto; padding: 16px; }
+        .pos-footer { height: auto; min-height: 60px; padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
+        .pos-footer > div { flex-wrap: wrap; }
     }
 </style>
 
@@ -236,19 +242,19 @@
     <div class="pos-topbar">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div class="d-flex align-items-center gap-3">
-                <h1 style="font-size: 20px; font-weight: 800; color: #17463e; margin: 0;">
+                <h1 style="font-size: 20px; font-weight: 800; color: var(--brand-ink); margin: 0;">
                     <i class="bi bi-cup-hot-fill me-2 text-success"></i>Quản lý sản phẩm
                 </h1>
             </div>
 
             <!-- Form Lọc nhanh trên thanh Topbar -->
-            <form method="get" action="@Url.Action("Index", "Product")" class="d-flex align-items-center gap-2">
-                <div class="input-group input-group-sm" style="width: 240px;">
+            <form method="get" action="@Url.Action("Index", "Product")" class="pos-filters d-flex align-items-center flex-wrap gap-2">
+                <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
-                    <input type="text" name="keyword" value="@ViewBag.Keyword" class="form-control bg-light border-start-0" placeholder="Tìm tên hoặc mã SP..." />
+                    <input type="text" name="keyword" value="@ViewBag.Keyword" class="form-control bg-light border-start-0" placeholder="Tìm tên hoặc mã SP..." aria-label="Tìm theo tên hoặc mã sản phẩm" />
                 </div>
 
-                <select name="category" class="form-select form-select-sm" style="width: 160px;" onchange="this.form.submit()">
+                <select name="category" class="form-select form-select-sm" aria-label="Danh mục" onchange="this.form.submit()">
                     <option value="">Tất cả danh mục</option>
                     @foreach (var cat in categories)
                      {
@@ -257,7 +263,7 @@
                     }
                 </select>
 
-                <select name="status" class="form-select form-select-sm" style="width: 140px;" onchange="this.form.submit()">
+                <select name="status" class="form-select form-select-sm" aria-label="Trạng thái" onchange="this.form.submit()">
                     <option value="">Tất cả trạng thái</option>
                     <option value="Đang bán" @((string)ViewBag.Status == "Đang bán" ? "selected" : "")>Đang bán</option>
                     <option value="Ngừng bán" @((string)ViewBag.Status == "Ngừng bán" ? "selected" : "")>Ngừng bán</option>
@@ -272,7 +278,6 @@
         <!-- Sub-navigation Tabs -->
         <div class="pos-tabs">
             <span class="pos-tab-item active">Sản phẩm (@Model.Count)</span>
-            <span class="pos-tab-item" data-bs-toggle="modal" data-bs-target="#addProductModal">+ Thêm sản phẩm mới</span>
         </div>
     </div>
 
@@ -285,7 +290,7 @@
         <div class="pos-sidebar">
             <div class="pos-sidebar-header d-flex justify-content-between align-items-center">
                 <span style="font-size: 12px; font-weight: 800; color: #78837e; letter-spacing: 0.5px;">DANH SÁCH SẢN PHẨM</span>
-                <button type="button" class="btn btn-success btn-sm fw-bold px-3" style="border-radius: 8px; background: #198754;" data-bs-toggle="modal" data-bs-target="#addProductModal">
+                <button type="button" class="btn btn-brand btn-sm fw-bold px-3 rounded-3" data-bs-toggle="modal" data-bs-target="#addProductModal">
                     <i class="bi bi-plus-lg"></i> Thêm mới
                 </button>
             </div>
@@ -333,15 +338,7 @@
                              data-review-count="@(product.ProductReviews != null ? product.ProductReviews.Count : 0)">
 
                             <div class="pos-item-thumb">
-                                @if (!string.IsNullOrWhiteSpace(product.image_url))
-                                {
-                                    <img src="@Url.Content(product.image_url)" alt="@product.name" style="width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
-                                    <i class="bi bi-cup-straw" style="font-size:20px;color:#20584f;display:none;"></i>
-                                }
-                                else
-                                {
-                                    <i class="bi bi-cup-straw"></i>
-                                }
+                                <img src="@Url.Content(string.IsNullOrWhiteSpace(product.image_url) ? "~/Assets/default.jpg" : product.image_url)" alt="" loading="lazy" />
                             </div>
 
                             <div class="flex-grow-1 overflow-hidden">
@@ -350,10 +347,15 @@
                                 </div>
                                 <div style="font-size: 11px; color: #8c9893;">SKU: @pId</div>
                                 <div class="d-flex justify-content-between align-items-center mt-1">
-                                    <span style="font-size: 13px; font-weight: 700; color: #198754;">@minPrice.ToString("N0") đ</span>
-                                    <span style="font-size: 11px; color: @(product.status == "Available" ? "#198754" : "#dc3545");">
-                                        @(product.status == "Available" ? "● Đang bán" : "● Ngừng bán")
-                                    </span>
+                                    <span style="font-size: 13px; font-weight: 700; color: var(--brand-accent-text);">@minPrice.ToString("N0") đ</span>
+                                    @if (product.status == "Available")
+                                    {
+                                        <span style="font-size: 11px; color: var(--brand-accent-text);">● Đang bán</span>
+                                    }
+                                    else
+                                    {
+                                        <span style="font-size: 11px; color: #dc3545;">● Ngừng bán</span>
+                                    }
                                 </div>
                             </div>
                         </div>
@@ -382,7 +384,7 @@
 
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <div>
-                        <h2 id="detailHeaderTitle" style="font-size: 20px; font-weight: 800; color: #17463e; margin: 0;">
+                        <h2 id="detailHeaderTitle" style="font-size: 20px; font-weight: 800; color: var(--brand-ink); margin: 0;">
                             Cập nhật @firstProduct.name
                         </h2>
                         <span style="font-size: 12.5px; color: #78837e;">Chỉnh sửa thông tin chi tiết, bảng giá size và trạng thái kinh doanh</span>
@@ -480,15 +482,9 @@
                     <div class="col-lg-4">
                         <div class="pos-card text-center">
                             <div class="pos-label text-start">Hình ảnh đại diện</div>
-                            <div style="height: 140px; background: #eaf3ef; border-radius: 12px; display: flex; align-items: center; justify-content: center; border: 1px dashed #b7dfd0; margin-bottom: 12px; overflow:hidden;">
-                                @if (!string.IsNullOrEmpty(firstProduct.image_url))
-                                {
-                                    <img id="detailImagePreview" src="@Url.Content(firstProduct.image_url)" alt="Product" style="width:100%; height:100%; object-fit:cover;" />
-                                }
-                                else
-                                {
-                                    <i class="bi bi-cup-straw" style="font-size: 45px; color: #20584f;" id="detailImageFallback"></i>
-                                }
+                            <div style="height: 160px; background: var(--brand-soft); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed var(--brand-border); margin-bottom: 12px;">
+                                <i class="bi bi-cup-straw" style="font-size: 54px; color: var(--brand-accent-text);"></i>
+                                <span style="font-size: 12px; color: #5c756e; margin-top: 6px;">Biểu tượng sản phẩm</span>
                             </div>
                         </div>
 
@@ -541,7 +537,7 @@
 
             <div class="d-flex align-items-center gap-3">
                 <span class="text-muted small d-none d-md-inline">Kiểm tra kỹ giá các size trước khi lưu</span>
-                <button type="button" class="btn btn-success px-4 fw-bold" style="border-radius: 8px; background: #198754;" onclick="saveProductEdit()">
+                <button type="button" class="btn btn-success px-4 fw-bold" style="border-radius: 8px; background: var(--brand-accent-text);" onclick="saveProductEdit()">
                     <i class="bi bi-check2-circle me-1"></i> Hoàn Tất
                 </button>
             </div>
@@ -563,7 +559,8 @@
             </div>
             <div class="modal-body">
                 <form id="addProductForm">
-                    <div class="row g-4">
+                    @Html.AntiForgeryToken()
+                    <div class="row g-3">
                         <div class="col-md-4">
                             <label class="modal-label">Mã sản phẩm</label>
                             <input type="text" id="newProductId" class="form-control" value="@nextProductId" readonly />
@@ -852,7 +849,22 @@
         }
     }
 
-    // 7. Thêm mới sản phẩm (Create)
+    // 6. Thêm sản phẩm mới (Gọi API Create)
+    const productImageInput = document.getElementById('newProductImage');
+    const productImagePreview = document.getElementById('newProductImagePreview');
+    const defaultProductImage = productImagePreview.src;
+    let productImagePreviewUrl;
+    productImageInput.addEventListener('change', function () {
+        if (productImagePreviewUrl) URL.revokeObjectURL(productImagePreviewUrl);
+        const file = productImageInput.files[0];
+        if (file && file.size > 3 * 1024 * 1024) {
+            alert('Ảnh sản phẩm tối đa 3 MB.');
+            productImageInput.value = '';
+        }
+        productImagePreviewUrl = productImageInput.files.length ? URL.createObjectURL(productImageInput.files[0]) : null;
+        productImagePreview.src = productImagePreviewUrl || defaultProductImage;
+    });
+
     async function saveProductDemo() {
         var productId = document.getElementById("newProductId").value.trim();
         var productName = document.getElementById("newProductName").value.trim();
@@ -877,8 +889,14 @@
             alert("Vui lòng nhập tên và chọn loại sản phẩm.");
             return;
         }
+        if (status === "Available" && priceS === "" && priceM === "" && priceL === "") {
+            alert("Sản phẩm đang bán cần ít nhất một size có giá.");
+            return;
+        }
 
-        var formData = new URLSearchParams();
+        var formData = new FormData();
+        const token = document.querySelector('#addProductForm input[name="__RequestVerificationToken"]').value;
+        if (productImageInput.files.length) formData.append("imageFile", productImageInput.files[0]);
         formData.append("product_id", productId);
         formData.append("name", productName);
         formData.append("category_name", category);
@@ -897,8 +915,8 @@
         try {
             let response = await fetch('@Url.Action("Create", "Product")', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: formData.toString()
+                headers: { 'X-RequestVerificationToken': token },
+                body: formData
             });
 
             let result = await response.json();

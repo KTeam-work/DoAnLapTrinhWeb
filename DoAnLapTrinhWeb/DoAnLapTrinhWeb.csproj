@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="..\packages\EntityFramework.6.5.2\build\EntityFramework.props" Condition="Exists('..\packages\EntityFramework.6.5.2\build\EntityFramework.props')" />
   <Import Project="..\packages\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.2.0.1\build\net46\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.props" Condition="Exists('..\packages\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.2.0.1\build\net46\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.props')" />
@@ -85,6 +85,7 @@
     <Reference Include="System.Web.ApplicationServices" />
     <Reference Include="System.ComponentModel.DataAnnotations" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Drawing" />
     <Reference Include="System.Data.DataSetExtensions" />
     <Reference Include="System.Web.Http, Version=5.3.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, processorArchitecture=MSIL">
       <HintPath>..\packages\Microsoft.AspNet.WebApi.Core.5.3.0\lib\net45\System.Web.Http.dll</HintPath>
@@ -160,6 +161,9 @@
     <Compile Include="App_Start\FilterConfig.cs" />
     <Compile Include="App_Start\RouteConfig.cs" />
     <Compile Include="App_Start\WebApiConfig.cs" />
+    <Compile Include="Services\RequestAccess.cs" />
+    <Compile Include="Services\AccountPasswords.cs" />
+    <Compile Include="Services\OrderRules.cs" />
     <Compile Include="Controllers\AccountController.cs" />
     <Compile Include="Controllers\CategoryApiController.cs" />
     <Compile Include="Controllers\CategoryController.cs" />
@@ -176,6 +180,7 @@
     <Compile Include="Controllers\InventoryController.cs" />
     <Compile Include="Controllers\CartController.cs" />
     <Compile Include="Controllers\MenuController.cs" />
+    <Compile Include="Controllers\NotificationController.cs" />
     <Compile Include="Controllers\OrderController.cs" />
     <Compile Include="Controllers\PaymentController.cs" />
     <Compile Include="Controllers\ReviewController.cs" />
@@ -197,10 +202,16 @@
     <Compile Include="Models\CustomerVoucher.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
+    <Compile Include="Models\Favorite.cs">
+      <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
+    </Compile>
     <Compile Include="Models\Ingredient.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
     <Compile Include="Models\InventoryTransaction.cs">
+      <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
+    </Compile>
+    <Compile Include="Models\Notification.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
     <Compile Include="Models\Order.cs">
@@ -277,21 +288,37 @@
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
     <Compile Include="Properties\AssemblyInfo.cs" />
+    <Compile Include="Services\NotificationService.cs" />
     <Compile Include="Services\TraSuaToolService.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\ca_phe_caramel_macchiato_da_xay.jpg" />
     <Content Include="Assets\chan_trau_hoang_kim.jpg" />
+    <Content Include="Assets\default.jpg" />
     <Content Include="Assets\khoai_mon_sua_dua.jpg" />
     <Content Include="Assets\matcha_dau_tay_latte.jpg" />
+    <Content Include="Assets\lumitea-hero-matcha-dau.webp" />
+    <Content Include="Assets\lumitea-hero-dao-cam.webp" />
+    <Content Include="Assets\lumitea-hero-o-long.webp" />
+    <Content Include="Assets\lumitea-hero-matcha-uji.webp" />
+    <Content Include="Assets\lumitea-hero-dau-va-da.webp" />
+    <Content Include="Assets\lumitea-hero-dao-cam-va-da.webp" />
+    <Content Include="Assets\lumitea-hero-o-long-va-da.webp" />
+    <Content Include="Assets\lumitea-hero-matcha-uji-va-da.webp" />
+    <Content Include="Assets\banner3.jpg" />
+    <Content Include="Assets\gioithieu.jpg" />
+    <Content Include="Assets\tra_dao_cam_sa.jpg" />
     <Content Include="Assets\matcha_da_xay_kem_tuoi.jpg" />
     <Content Include="Assets\matcha_latte_oreo.jpg" />
+    <Content Include="Assets\o_long_sua_nuong.jpg" />
     <Content Include="Assets\so_co_la_da_xay.jpg" />
     <Content Include="Assets\so_co_la_macchiato.jpg" />
     <Content Include="Assets\strawberry_latte.jpg" />
+    <Content Include="Assets\tra_sua_chan_chau_duong_den.jpg" />
     <Content Include="Assets\tra_sua_khoai_mon_chan_trau.jpg" />
     <Content Include="Assets\tra_sua_matcha_tran_chau.jpg" />
     <Content Include="Assets\tra_sua_tinh_than_tre.jpg" />
+    <Content Include="Assets\tra_xoai_kim_chese.jpg" />
     <Content Include="bin\Antlr3.Runtime.dll" />
     <Content Include="bin\Microsoft.CodeDom.Providers.DotNetCompilerPlatform.dll" />
     <Content Include="bin\Microsoft.Web.Infrastructure.dll" />
@@ -326,6 +353,8 @@
     <Content Include="Css\styleDashboard.css" />
     <Content Include="Css\StyleEmployee.css" />
     <Content Include="Css\StyleHomeIndex.css" />
+    <Content Include="Css\StyleStorefront.css" />
+    <Content Include="Css\StyleWorkspace.css" />
     <Content Include="Css\StyleIngredient.css" />
     <Content Include="Css\StyleInventory_Index.css" />
     <Content Include="Css\StyleInventory_LichSuNhap.css" />
@@ -380,6 +409,7 @@
     <Content Include="Scripts\jquery.validate.unobtrusive.min.js" />
     <Content Include="Scripts\modernizr-2.8.3.js" />
     <Content Include="Scripts\ScriptHomeIndex.js" />
+    <Content Include="Scripts\StorefrontMotion.js" />
     <Content Include="Web.config" />
     <Content Include="Web.Debug.config">
       <DependentUpon>Web.config</DependentUpon>
@@ -421,6 +451,8 @@
     <Content Include="Views\Account\ForgotPassword.cshtml" />
     <Content Include="Views\Account\Login.cshtml" />
     <Content Include="Views\Account\Register.cshtml" />
+    <Content Include="Views\Account\ResetPassword.cshtml" />
+    <None Include="Database\20261130_FlowConstraints.sql" />
     <Content Include="Views\Size\Index.cshtml" />
     <Content Include="Views\Review\Index.cshtml" />
     <Content Include="Shared\_Layout.cshtml" />
@@ -431,6 +463,8 @@
     <Content Include="Views\Ingredient\Edit.cshtml" />
     <Content Include="Views\Shared\_AdminLayout.cshtml" />
     <Content Include="Views\Shared\_StaffLayout.cshtml" />
+    <Content Include="Views\Shared\_NotificationDropdown.cshtml" />
+    <Content Include="Views\Notification\Index.cshtml" />
     <Content Include="Views\Order\Index.cshtml" />
     <Content Include="Views\ChatBot\Index.cshtml" />
     <Content Include="Views\Order\POS.cshtml" />

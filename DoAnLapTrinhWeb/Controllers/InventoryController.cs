@@ -1,9 +1,14 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Data.Entity;
+using System.Data.Entity.Infrastructure;
+using System.Data.SqlClient;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -17,6 +22,7 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             ViewBag.Suppliers = db.Suppliers
                 .Where(s => s.status == "Active" || string.IsNullOrEmpty(s.status))
+                .OrderBy(s => s.supplier_name)
                 .ToList();
 
             ViewBag.Ingredients = db.Ingredients
@@ -25,6 +31,47 @@ namespace DoAnLapTrinhWeb.Controllers
 
             ViewBag.NewPoId = GenerateNextPoId();
             return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public JsonResult CreateSupplier(string name, string contactName, string phone, string email, string address)
+        {
+            name = name?.Trim();
+            contactName = contactName?.Trim();
+            phone = phone?.Trim();
+            email = email?.Trim();
+            address = address?.Trim();
+
+            if (string.IsNullOrEmpty(name) || name.Length > 150 ||
+                string.IsNullOrEmpty(contactName) || contactName.Length > 100 ||
+                string.IsNullOrEmpty(phone) || phone.Length > 15 || !Regex.IsMatch(phone, @"\A\+?[0-9]{8,15}\z") ||
+                string.IsNullOrEmpty(email) || email.Length > 100 || !new EmailAddressAttribute().IsValid(email) ||
+                (address?.Length ?? 0) > 255)
+                return Json(new { success = false, message = "Vui lòng kiểm tra tên, người liên hệ, số điện thoại, email và địa chỉ." });
+
+            var supplier = new Supplier
+            {
+                supplier_id = OrderRules.NewId("SUP"),
+                supplier_name = name,
+                contact_name = contactName,
+                phone = phone,
+                email = email,
+                address = string.IsNullOrEmpty(address) ? null : address,
+                status = "Active",
+                created_at = DateTime.Now
+            };
+
+            db.Suppliers.Add(supplier);
+            try
+            {
+                db.SaveChanges();
+                return Json(new { success = true, id = supplier.supplier_id, name = supplier.supplier_name });
+            }
+            catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException sql && (sql.Number == 2601 || sql.Number == 2627))
+            {
+                return Json(new { success = false, message = "Tên nhà cung cấp, số điện thoại hoặc email đã tồn tại." });
+            }
         }
 
         // 2. TRANG LỊCH SỬ NHẬP KHO
@@ -57,61 +104,21 @@ namespace DoAnLapTrinhWeb.Controllers
                     return Json(new { success = false, message = "Chưa chọn nhà cung cấp." }, JsonRequestBehavior.AllowGet);
 
                 supplierId = supplierId.Trim();
-                var supplier = db.Suppliers.Find(supplierId);
-                if (supplier == null)
+                if (!db.Suppliers.Any(s => s.supplier_id == supplierId && (s.status == "Active" || string.IsNullOrEmpty(s.status))))
                     return Json(new { success = false, message = "Không tìm thấy nhà cung cấp." }, JsonRequestBehavior.AllowGet);
 
-                var pastIngs = db.PurchaseOrders
-                    .Where(p => p.supplier_id == supplierId && p.status == "Completed")
-                    .OrderByDescending(p => p.created_at)
-                    .SelectMany(p => p.PurchaseOrderDetails)
+                var history = db.PurchaseOrderDetails
+                    .Where(d => d.PurchaseOrder.supplier_id == supplierId && d.PurchaseOrder.status == "Completed" &&
+                        (d.Ingredient.status == "Active" || string.IsNullOrEmpty(d.Ingredient.status)))
+                    .OrderByDescending(d => d.PurchaseOrder.created_at)
+                    .ThenByDescending(d => d.po_detail_id)
+                    .Select(d => new { code = d.ingredient_id.Trim(), name = d.Ingredient.name, unit = d.Ingredient.unit, price = d.unit_price })
                     .ToList();
 
-                var priceDict = new Dictionary<string, decimal>();
-                foreach (var item in pastIngs)
-                {
-                    string ingId = item.ingredient_id.Trim();
-                    if (!priceDict.ContainsKey(ingId)) priceDict[ingId] = item.unit_price;
-                }
-
-                var allIngredients = db.Ingredients
-                    .Where(i => i.status == "Active" || string.IsNullOrEmpty(i.status))
+                var result = history.GroupBy(item => item.code)
+                    .Select(group => group.First())
+                    .OrderBy(item => item.name)
                     .ToList();
-
-                var result = new List<object>();
-
-                if (priceDict.Any())
-                {
-                    foreach (var ing in allIngredients)
-                    {
-                        string id = ing.ingredient_id.Trim();
-                        if (priceDict.ContainsKey(id))
-                        {
-                            result.Add(new { code = id, name = ing.name, unit = ing.unit, price = priceDict[id] });
-                        }
-                    }
-                }
-                else
-                {
-                    string sName = supplier.supplier_name.ToLower();
-                    foreach (var ing in allIngredients)
-                    {
-                        string iName = ing.name.ToLower();
-                        bool match = false;
-                        if (sName.Contains("phúc long") || sName.Contains("trà"))
-                            match = iName.Contains("trà") || iName.Contains("oolong") || iName.Contains("ceylon");
-                        else if (sName.Contains("b-one") || sName.Contains("indo") || sName.Contains("sữa") || sName.Contains("rich"))
-                            match = iName.Contains("sữa") || iName.Contains("trân châu") || iName.Contains("kem");
-                        else
-                            match = true;
-
-                        if (match)
-                        {
-                            result.Add(new { code = ing.ingredient_id.Trim(), name = ing.name, unit = ing.unit, price = 1000 });
-                        }
-                    }
-                }
-
                 return Json(new { success = true, data = result }, JsonRequestBehavior.AllowGet);
             }
             catch (Exception ex)
@@ -131,72 +138,49 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpPost]
         public JsonResult SavePurchaseOrder(string supplierId, decimal discount, decimal shippingFee, List<ImportItemDTO> items)
         {
+            var userId = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(supplierId) || items == null ||
+                items.Count == 0 || items.Count > 200 || discount < 0 || shippingFee < 0 || shippingFee > 9999999999m ||
+                items.Any(i => i == null || string.IsNullOrWhiteSpace(i.ingredient_id) ||
+                    i.quantity <= 0 || i.quantity > 99999999m || i.unit_price < 0 || i.unit_price > 9999999999m))
+                return Json(new { success = false, message = "Nhà cung cấp, số lượng, đơn giá hoặc chi phí không hợp lệ." });
+
+            supplierId = supplierId.Trim();
+            if (!db.Suppliers.Any(s => s.supplier_id == supplierId && (s.status == "Active" || s.status == null || s.status == "")))
+                return Json(new { success = false, message = "Nhà cung cấp không hoạt động." });
+
+            var ingredientIds = items.Select(i => i.ingredient_id.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var ingredientCount = db.Ingredients.Count(i => ingredientIds.Contains(i.ingredient_id.Trim()) &&
+                (i.status == "Active" || i.status == null || i.status == ""));
+            if (ingredientCount != ingredientIds.Length)
+                return Json(new { success = false, message = "Có nguyên liệu không hợp lệ hoặc đã ngừng sử dụng." });
+
+            var subtotal = items.Sum(i => i.quantity * i.unit_price);
+            if (discount > subtotal || subtotal - discount + shippingFee > 9999999999m)
+                return Json(new { success = false, message = "Giảm giá hoặc giá trị phiếu không hợp lệ." });
+
+            var poId = OrderRules.NewId("PO");
+            db.PurchaseOrders.Add(new PurchaseOrder
+            {
+                po_id = poId, supplier_id = supplierId, user_id = userId, total_amount = subtotal - discount + shippingFee,
+                status = "Pending", created_at = DateTime.Now
+            });
+            foreach (var item in items)
+            {
+                db.PurchaseOrderDetails.Add(new PurchaseOrderDetail
+                {
+                    po_detail_id = OrderRules.NewId("POD"), po_id = poId, ingredient_id = item.ingredient_id.Trim(),
+                    quantity = item.quantity, unit_price = item.unit_price
+                });
+            }
             try
             {
-                if (string.IsNullOrWhiteSpace(supplierId) || items == null || !items.Any())
-                {
-                    return Json(new { success = false, message = "Vui lòng chọn Nhà cung cấp và nhập ít nhất 1 dòng nguyên liệu." });
-                }
-
-                supplierId = supplierId.Trim();
-                string poId = GenerateNextPoId();
-                string currentUserId = Session["UserId"] != null ? Session["UserId"].ToString().Trim() : "U01";
-
-                decimal subtotal = items.Sum(i => i.quantity * i.unit_price);
-                decimal finalTotal = Math.Max(0, subtotal - discount + shippingFee);
-
-                var po = new PurchaseOrder
-                {
-                    po_id = poId,
-                    supplier_id = supplierId,
-                    user_id = currentUserId,
-                    total_amount = finalTotal,
-                    status = "Pending",
-                    created_at = DateTime.Now
-                };
-                db.PurchaseOrders.Add(po);
-
-                // 1. TÌM SỐ THỨ TỰ LỚN NHẤT MỘT LẦN DUY NHẤT TRƯỚC KHI VÀO VÒNG LẶP
-                var existingIds = db.PurchaseOrderDetails.Select(d => d.po_detail_id).ToList();
-                int maxNumber = 0;
-                foreach (var raw in existingIds)
-                {
-                    if (string.IsNullOrWhiteSpace(raw)) continue;
-                    string s = raw.Trim();
-                    if (s.StartsWith("POD", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (int.TryParse(s.Substring(3), out int num))
-                        {
-                            if (num > maxNumber) maxNumber = num;
-                        }
-                    }
-                }
-
-                // 2. CHẠY VÒNG LẶP VÀ TỰ ĐỘNG TĂNG DẦN CHO TỪNG DÒNG HÀNG TRONG PHIẾU
-                foreach (var itm in items)
-                {
-                    maxNumber++; // Tăng dần lên: nếu lớn nhất là 4 thì dòng này là 5, tiếp theo là 6...
-                    string podId = "POD" + maxNumber.ToString("D3"); // Sinh ra POD005, POD006...
-                    string ingId = itm.ingredient_id.Trim();
-
-                    var pod = new PurchaseOrderDetail
-                    {
-                        po_detail_id = podId,
-                        po_id = poId,
-                        ingredient_id = ingId,
-                        quantity = itm.quantity,
-                        unit_price = itm.unit_price
-                    };
-                    db.PurchaseOrderDetails.Add(pod);
-                }
-
                 db.SaveChanges();
-                return Json(new { success = true, poId = poId, message = "Đã tạo phiếu chờ nhập thành công!" });
+                return Json(new { success = true, poId, message = "Đã tạo phiếu chờ nhập kho." });
             }
-            catch (Exception ex)
+            catch (System.Data.Entity.Infrastructure.DbUpdateException)
             {
-                var inner = ex.InnerException?.InnerException?.Message ?? ex.Message;
-                return Json(new { success = false, message = "Lỗi khi lưu phiếu: " + inner });
+                return Json(new { success = false, message = "Không thể lưu phiếu nhập. Vui lòng thử lại." });
             }
         }
 
@@ -220,6 +204,9 @@ namespace DoAnLapTrinhWeb.Controllers
                 var items = po.PurchaseOrderDetails.Select((d, idx) => new
                 {
                     stt = idx + 1,
+                    pod_id = d.po_detail_id.Trim(),
+                    batch_no = d.batch_no,
+                    expiry_date = d.expiry_date?.ToString("yyyy-MM-dd"),
                     ingredient_id = d.ingredient_id.Trim(),
                     ingredient_name = d.Ingredient != null ? d.Ingredient.name : "N/A",
                     unit = d.Ingredient != null ? d.Ingredient.unit : "",
@@ -249,125 +236,15 @@ namespace DoAnLapTrinhWeb.Controllers
             }
         }
 
-        // 6. XÁC NHẬN NHẬP KHO (CHÍNH THỨC CỘNG TỒN KHO & GHI LOG IN)
-        [HttpPost]
-        public JsonResult ConfirmImport(string poId)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(poId)) return Json(new { success = false, message = "Mã phiếu không hợp lệ." });
-                poId = poId.Trim();
-
-                var po = db.PurchaseOrders.Include(p => p.PurchaseOrderDetails).FirstOrDefault(p => p.po_id == poId);
-                if (po == null) return Json(new { success = false, message = "Không tìm thấy phiếu." });
-                if (po.status != "Pending") return Json(new { success = false, message = "Chỉ xác nhận phiếu đang ở trạng thái Chờ (Pending)." });
-
-                po.status = "Completed";
-                string currentUserId = Session["UserId"] != null ? Session["UserId"].ToString().Trim() : "U01";
-
-                foreach (var d in po.PurchaseOrderDetails)
-                {
-                    var ing = db.Ingredients.Find(d.ingredient_id.Trim());
-                    if (ing != null)
-                    {
-                        ing.quantity_in_stock += d.quantity; // Tăng tồn kho thực tế
-                    }
-
-                    string transId = "TX" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper();
-                    db.InventoryTransactions.Add(new InventoryTransaction
-                    {
-                        transaction_id = transId,
-                        ingredient_id = d.ingredient_id.Trim(),
-                        po_detail_id = d.po_detail_id,
-                        order_detail_id = null,
-                        type = "IN",
-                        quantity = d.quantity,
-                        reason = "Xác nhận nhập kho thực tế cho phiếu " + poId,
-                        created_by = currentUserId,
-                        created_at = DateTime.Now
-                    });
-                }
-
-                db.SaveChanges();
-                return Json(new { success = true, message = "Đã xác nhận nhập kho và cộng dồn tồn kho thành công!" });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = ex.Message });
-            }
-        }
-
-        // 7. HỦY PHIẾU NHẬP
         [HttpPost]
         public JsonResult CancelPurchaseOrder(string poId)
         {
-            try
-            {
-                if (string.IsNullOrEmpty(poId)) return Json(new { success = false, message = "Mã phiếu không hợp lệ." });
-                poId = poId.Trim();
-
-                var po = db.PurchaseOrders.Find(poId);
-                if (po == null) return Json(new { success = false, message = "Không tìm thấy phiếu." });
-                if (po.status == "Completed") return Json(new { success = false, message = "Phiếu đã hoàn tất không thể hủy." });
-
-                po.status = "Cancelled";
-                db.SaveChanges();
-                return Json(new { success = true, message = "Đã hủy phiếu nhập thành công." });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = ex.Message });
-            }
-        }
-
-        // 8. HÀM DEDUCT STOCK CHO TV3 GỌI KHI CHECKOUT ĐƠN HÀNG
-        public bool DeductStockForOrder(string orderId)
-        {
-            try
-            {
-                orderId = orderId.Trim();
-                var orderDetails = db.OrderDetails.Where(od => od.order_id == orderId).ToList();
-                if (!orderDetails.Any()) return false;
-
-                foreach (var od in orderDetails)
-                {
-                    string pid = od.product_id.Trim();
-                    string sid = !string.IsNullOrEmpty(od.size_id) ? od.size_id.Trim() : null;
-
-                    var recipes = db.Recipes.Where(r => r.product_id == pid && (r.size_id == sid || r.size_id == null)).ToList();
-
-                    foreach (var r in recipes)
-                    {
-                        decimal deductQty = r.quantity * od.quantity;
-                        var ing = db.Ingredients.Find(r.ingredient_id.Trim());
-                        if (ing != null)
-                        {
-                            ing.quantity_in_stock = Math.Max(0, ing.quantity_in_stock - deductQty);
-                        }
-
-                        string transId = "TX" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper();
-                        db.InventoryTransactions.Add(new InventoryTransaction
-                        {
-                            transaction_id = transId,
-                            ingredient_id = r.ingredient_id.Trim(),
-                            po_detail_id = null,
-                            order_detail_id = od.order_detail_id,
-                            type = "OUT",
-                            quantity = deductQty,
-                            reason = "Xuất kho bán hàng đơn " + orderId,
-                            created_by = null,
-                            created_at = DateTime.Now
-                        });
-                    }
-                }
-
-                db.SaveChanges();
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            if (string.IsNullOrWhiteSpace(poId)) return Json(new { success = false, message = "Mã phiếu không hợp lệ." });
+            var updated = db.Database.ExecuteSqlCommand(
+                "UPDATE dbo.PurchaseOrders SET status = 'Cancelled' WHERE po_id = @p0 AND status = 'Pending'", poId.Trim());
+            return updated == 1
+                ? Json(new { success = true, message = "Đã hủy phiếu nhập." })
+                : Json(new { success = false, message = "Chỉ có thể hủy phiếu đang chờ." });
         }
 
         private string GenerateNextPoId()
@@ -431,60 +308,59 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpPost]
         public JsonResult ConfirmImportWithBatch(ConfirmRequestDTO request)
         {
-            try
+            var userId = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(userId) || request == null || string.IsNullOrWhiteSpace(request.poId) ||
+                request.items == null || request.items.Count == 0 || request.items.Count > 200 ||
+                request.items.Any(item => item == null || string.IsNullOrWhiteSpace(item.pod_id) ||
+                    string.IsNullOrWhiteSpace(item.batch_no) || item.batch_no.Trim().Length > 80 ||
+                    !item.expiry_date.HasValue || item.expiry_date.Value.Date < DateTime.Today))
+                return Json(new { success = false, message = "Mỗi nguyên liệu cần có mã lô và hạn sử dụng hợp lệ." });
+
+            var ids = new HashSet<string>(request.items.Select(i => i.pod_id.Trim()), StringComparer.OrdinalIgnoreCase);
+            if (ids.Count != request.items.Count)
+                return Json(new { success = false, message = "Dòng nguyên liệu bị trùng." });
+
+            using (var transaction = db.Database.BeginTransaction())
             {
-                if (request == null || string.IsNullOrEmpty(request.poId))
-                    return Json(new { success = false, message = "Mã phiếu không hợp lệ." });
-
-                string poId = request.poId.Trim();
-                var po = db.PurchaseOrders.Include(p => p.PurchaseOrderDetails).FirstOrDefault(p => p.po_id == poId);
-                if (po == null) return Json(new { success = false, message = "Không tìm thấy phiếu." });
-                if (po.status != "Pending") return Json(new { success = false, message = "Phiếu này đã được xử lý hoặc không ở trạng thái chờ." });
-
-                po.status = "Completed";
-                string currentUserId = Session["UserId"] != null ? Session["UserId"].ToString().Trim() : "U01";
-
-                foreach (var d in po.PurchaseOrderDetails)
+                try
                 {
-                    var clientItem = request.items?.FirstOrDefault(i => i.pod_id.Trim() == d.po_detail_id.Trim());
-                    if (clientItem != null)
+                    var po = db.PurchaseOrders.SqlQuery(
+                        "SELECT * FROM dbo.PurchaseOrders WITH (UPDLOCK, HOLDLOCK) WHERE po_id = @p0", request.poId.Trim()).SingleOrDefault();
+                    if (po == null || po.status != "Pending")
+                        throw new InvalidOperationException("Phiếu không tồn tại hoặc đã được xử lý.");
+
+                    var details = db.PurchaseOrderDetails.Where(d => d.po_id == po.po_id).ToList();
+                    if (!ids.SetEquals(details.Select(d => d.po_detail_id.Trim())))
+                        throw new InvalidOperationException("Danh sách lô không khớp các dòng trên phiếu.");
+
+                    var lots = request.items.ToDictionary(i => i.pod_id.Trim(), StringComparer.OrdinalIgnoreCase);
+                    foreach (var detail in details.OrderBy(d => d.ingredient_id))
                     {
-                        // Nếu cơ sở dữ liệu có các cột batch_no hoặc expiry_date trong bảng PurchaseOrderDetails, bạn có thể gán vào đây
+                        var lot = lots[detail.po_detail_id.Trim()];
+                        detail.batch_no = lot.batch_no.Trim();
+                        detail.expiry_date = lot.expiry_date.Value.Date;
+                        var updated = db.Database.ExecuteSqlCommand(
+                            "UPDATE dbo.Ingredients SET quantity_in_stock = quantity_in_stock + @p0 WHERE ingredient_id = @p1",
+                            detail.quantity, detail.ingredient_id);
+                        if (updated != 1) throw new InvalidOperationException("Nguyên liệu trên phiếu không còn tồn tại.");
+
+                        db.InventoryTransactions.Add(new InventoryTransaction
+                        {
+                            transaction_id = OrderRules.NewId("TX"), ingredient_id = detail.ingredient_id,
+                            po_detail_id = detail.po_detail_id, type = "IN", quantity = detail.quantity,
+                            reason = "Xác nhận nhập kho phiếu " + po.po_id.Trim(), created_by = userId, created_at = DateTime.Now
+                        });
                     }
 
-                    // 1. Cộng dồn tồn kho thực tế vào bảng Ingredients[cite: 24]
-                    var ing = db.Ingredients.Find(d.ingredient_id.Trim());
-                    if (ing != null)
-                    {
-                        ing.quantity_in_stock += d.quantity; 
-            }
-
-                    // 2. Ghi log giao dịch kho[cite: 24]
-                    string transId = "TX" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper();
-                    db.InventoryTransactions.Add(new InventoryTransaction
-                    {
-                        transaction_id = transId,
-                        ingredient_id = d.ingredient_id.Trim(),
-                        po_detail_id = d.po_detail_id,
-                        order_detail_id = null,
-                        type = "IN",
-                        quantity = d.quantity,
-                        reason = "Xác nhận hàng về thực tế từ phiếu " + poId,
-                        created_by = currentUserId,
-                        created_at = DateTime.Now
-                    });
+                    po.status = "Completed";
+                    db.SaveChanges();
+                    transaction.Commit();
+                    return Json(new { success = true, message = "Đã lưu mã lô, hạn sử dụng và cập nhật tồn kho." });
                 }
-
-                db.SaveChanges(); 
-                return Json(new { success = true, message = "Đã xác nhận hàng về, cập nhật Mã lô, HSD và cộng dồn tồn kho thành công!" });
-            }
-            catch (Exception ex)
-            {
-                var inner = ex.InnerException?.InnerException?.Message ?? ex.Message;
-                return Json(new { success = false, message = "Lỗi xác nhận: " + inner });
+                catch (InvalidOperationException ex) { return Json(new { success = false, message = ex.Message }); }
+                catch (System.Data.Entity.Infrastructure.DbUpdateException) { return Json(new { success = false, message = "Không thể xác nhận phiếu. Vui lòng thử lại." }); }
             }
         }
-
 
     }
 }

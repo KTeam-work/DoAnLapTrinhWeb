@@ -1,13 +1,13 @@
-﻿
+
 :root {
-    --lumitea-primary: #1A4D3E;
-    --lumitea-primary-light: #2D6A4F;
+    --lumitea-primary: var(--brand-accent-text);
+    --lumitea-primary-light: var(--brand-wine);
     --lumitea-accent: #D97706;
-    --lumitea-bg: #F7F5EF;
+    --lumitea-bg: var(--brand-canvas);
     --lumitea-card-bg: #FFFFFF;
     --text-main: #1E293B;
     --text-muted: #64748B;
-    --border-color: #E2E8F0;
+    --border-color: var(--brand-border);
     --radius-lg: 16px;
     --shadow-soft: 0 4px 14px rgba(0, 0, 0, 0.04);
     --shadow-hover: 0 10px 25px rgba(0, 0, 0, 0.08);
@@ -15,7 +15,7 @@
 }
 
 body {
-    font-family: 'Inter', sans-serif;
+    font-family: var(--brand-display);
     background-color: var(--lumitea-bg);
     color: var(--text-main);
 }

@@ -1,10 +1,10 @@
-﻿:root {
+:root {
     /* BẢNG MÀU ĐỒNG BỘ LUMITEA */
-    --primary-color: #10b981; /* Xanh Ngọc / Emerald */
-    --primary-dark: #059669;
-    --banner-bg-start: #0f382c; /* Xanh Rêu Đậm Tone Navbar */
-    --banner-bg-end: #165b46;
-    --bg-main: #FCF9F2; /* MÀU NỀN KEM TRẮNG */
+    --primary-color: var(--brand-accent-text);
+    --primary-dark: var(--brand-wine);
+    --banner-bg-start: var(--brand-wine);
+    --banner-bg-end: var(--brand-accent-text);
+    --bg-main: var(--brand-canvas);
     --card-bg: #ffffff;
     --text-dark: #1e293b;
     --text-muted: #64748b;
@@ -13,7 +13,7 @@
 
 body {
     background-color: var(--bg-main);
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--brand-display);
     color: #334155;
 }
 

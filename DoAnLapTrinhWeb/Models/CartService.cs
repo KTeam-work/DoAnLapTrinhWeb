@@ -37,11 +37,13 @@ namespace DoAnLapTrinhWeb.Models
             if (existingItem != null)
             {
 
-                existingItem.Quantity += newItem.Quantity;
+                existingItem.Quantity = System.Math.Min(99, existingItem.Quantity + newItem.Quantity);
             }
             else
             {
 
+                if (cart.Count >= 100)
+                    throw new System.InvalidOperationException("Giỏ hàng đã đạt tối đa 100 dòng.");
                 cart.Add(newItem);
             }
 

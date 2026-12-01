@@ -1,24 +1,24 @@
 ﻿
 :root {
-    --primary: #4f46e5;
-    --primary-hover: #4338ca;
-    --primary-light: #e0e7ff;
-    --bg-main: #f8f5ee;
+    --primary: var(--brand-accent-text);
+    --primary-hover: var(--brand-wine);
+    --primary-light: var(--brand-soft);
+    --bg-main: var(--brand-canvas);
     --surface: #ffffff;
-    --border-color: #e2e8f0;
+    --border-color: var(--brand-border);
     --text-dark: #0f172a;
     --text-muted: #64748b;
     /* Modern Elevation Shadows */
     --shadow-sm: 0 2px 4px rgba(15, 23, 42, 0.03), 0 1px 2px rgba(15, 23, 42, 0.02);
     --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.03);
-    --shadow-lg: 0 20px 30px -10px rgba(79, 70, 229, 0.12), 0 10px 15px -5px rgba(15, 23, 42, 0.04);
-    --shadow-glow: 0 0 20px rgba(79, 70, 229, 0.25);
+    --shadow-lg: 0 20px 30px -10px rgba(84, 26, 46, .12), 0 10px 15px -5px rgba(15, 23, 42, .04);
+    --shadow-glow: 0 0 20px rgba(155, 41, 65, .18);
 }
 
 body {
     background-color: var(--bg-main);
     color: var(--text-dark);
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--brand-display);
 }
 
 /* Modern Card & Shadow Enhancements */

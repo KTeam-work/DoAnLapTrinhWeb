@@ -2,6 +2,7 @@
 
 @{
     ViewBag.Title = "Hồ sơ Khách hàng - " + (Model?.full_name ?? "Chi tiết");
+    bool canManageCustomer = (Session["UserRole"] as string)?.Trim() == "R01";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
     var orders = Model?.Orders?.OrderByDescending(o => o.created_at).ToList() ?? new List<DoAnLapTrinhWeb.Models.Order>();
     decimal totalSpent = orders.Where(o => o.status == "Completed").Sum(o => (decimal?)o.total_amount) ?? 0;
@@ -39,10 +40,13 @@
             <button class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#editProfileModal">
                 <i class="fa-solid fa-pen-to-square me-1"></i> Sửa thông tin
             </button>
-            <button class="btn btn-sm btn-outline-warning text-dark rounded-3 px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#giftVoucherModal">
-                <i class="fa-solid fa-gift me-1 text-danger"></i> Tặng Voucher
-            </button>
-            @if (Model.User != null)
+            @if (canManageCustomer)
+            {
+                <button class="btn btn-sm btn-outline-warning text-dark rounded-3 px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#giftVoucherModal">
+                    <i class="fa-solid fa-gift me-1 text-danger"></i> Tặng Voucher
+                </button>
+            }
+            @if (canManageCustomer && Model.User != null)
             {
                 <button class="btn btn-sm @(isLocked ? "btn-outline-success" : "btn-outline-danger") rounded-3 px-3 fw-semibold" id="btnToggleLock" onclick="toggleLockCustomer('@Model.customer_id.Trim()')">
                     <i class="fa-solid @(isLocked ? "fa-lock-open" : "fa-user-lock") me-1"></i> @(isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản")
@@ -97,10 +101,13 @@
                     <i class="fa-solid fa-coins text-warning fs-5"></i>
                 </div>
                 <h3 class="fw-bold text-dark mb-1 d-inline-block" id="pointsVal">@Model.loyalty_point.ToString("N0") điểm</h3>
-                <p class="text-muted small mb-3">Tương đương ~@((Model.loyalty_point * 100).ToString("N0")) đ quy đổi</p>
-                <button class="btn btn-sm btn-light border w-100 rounded-3 fw-semibold text-dark" onclick="addPointsAjax('@Model.customer_id.Trim()', 50)">
-                    <i class="fa-solid fa-plus me-1 text-primary"></i> Tặng thêm 50 điểm thưởng
-                </button>
+                <p class="text-muted small mb-3">Tương đương ~@((Model.loyalty_point * 1000m).ToString("N0")) đ quy đổi</p>
+                @if (canManageCustomer)
+                {
+                    <button class="btn btn-sm btn-light border w-100 rounded-3 fw-semibold text-dark" onclick="addPointsAjax('@Model.customer_id.Trim()', 50)">
+                        <i class="fa-solid fa-plus me-1 text-primary"></i> Tặng thêm 50 điểm thưởng
+                    </button>
+                }
             </div>
         </div>
 

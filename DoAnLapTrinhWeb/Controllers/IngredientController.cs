@@ -184,7 +184,8 @@ namespace DoAnLapTrinhWeb.Controllers
         }
 
 
-        [HttpGet]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public ActionResult Delete(string id)
         {
             if (string.IsNullOrEmpty(id)) return RedirectToAction("Index");

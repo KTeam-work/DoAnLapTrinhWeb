@@ -210,6 +210,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border-radius: 20px; border: none; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);">
             <form action="@Url.Action("Create", "Employee")" method="post">
+                @Html.AntiForgeryToken()
                 <div class="modal-header px-4 pt-4 border-0">
                     <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-user-plus text-success me-2"></i>Thêm Nhân Viên Mới</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -249,8 +250,10 @@
                         <input type="email" name="Email" class="form-control bg-light" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" placeholder="nhanvien@lumitea.com" />
                     </div>
 
-                    <div class="p-2 rounded bg-light border text-muted small">
-                        <i class="fa-solid fa-info-circle me-1 text-primary"></i> <b>Lưu ý:</b> Tài khoản đăng nhập sẽ tự động lấy theo tên email, mật khẩu khởi tạo mặc định là <b>123456</b>.
+                    <div class="mb-3">
+                        <label for="employeePassword" class="form-label">Mật khẩu khởi tạo</label>
+                        <input type="password" id="employeePassword" name="Password" class="form-control" minlength="8" maxlength="128" autocomplete="new-password" required />
+                        <small class="text-muted">Dùng chữ hoa, chữ thường, số và ký tự đặc biệt.</small>
                     </div>
 
                 </div>

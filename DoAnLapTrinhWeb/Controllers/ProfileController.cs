@@ -2,6 +2,7 @@ using System.Linq;
 using System.Web.Mvc;
 using System.Text.RegularExpressions;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -35,9 +36,11 @@ namespace DoAnLapTrinhWeb.Controllers
 
             FullName = FullName?.Trim();
             Email = Email?.Trim();
-            PhoneNumber = PhoneNumber?.Trim();
+            PhoneNumber = string.IsNullOrWhiteSpace(PhoneNumber) ? null : PhoneNumber.Trim();
 
-            if (string.IsNullOrWhiteSpace(FullName) || string.IsNullOrWhiteSpace(Email))
+            if (string.IsNullOrWhiteSpace(FullName) || FullName.Length > 100 || string.IsNullOrWhiteSpace(Email) ||
+                Email.Length > 100 || !Regex.IsMatch(Email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$") ||
+                (PhoneNumber != null && !Regex.IsMatch(PhoneNumber, @"\A\+?[0-9]{9,14}\z")))
             {
                 TempData["ErrorMessage"] = "Họ tên và Email không được để trống.";
                 return RedirectToAction("Index");
@@ -51,10 +54,30 @@ namespace DoAnLapTrinhWeb.Controllers
                 return RedirectToAction("Index");
             }
 
+            var customer = db.Customers.SingleOrDefault(c => c.user_id == user.user_id);
+            if (customer != null && PhoneNumber != null &&
+                db.Customers.Any(c => c.phone == PhoneNumber && c.customer_id != customer.customer_id))
+            {
+                TempData["ErrorMessage"] = "Số điện thoại đã gắn với hồ sơ khách hàng khác.";
+                return RedirectToAction("Index");
+            }
+
             user.full_name = FullName;
             user.email = Email;
             user.phone = PhoneNumber;
-            db.SaveChanges();
+            if (customer != null)
+            {
+                customer.full_name = FullName;
+                customer.email = Email;
+                customer.phone = PhoneNumber;
+            }
+
+            try { db.SaveChanges(); }
+            catch (System.Data.Entity.Infrastructure.DbUpdateException)
+            {
+                TempData["ErrorMessage"] = "Không thể cập nhật. Vui lòng kiểm tra email và số điện thoại.";
+                return RedirectToAction("Index");
+            }
 
             TempData["SuccessMessage"] = "Cập nhật thông tin thành công!";
             return RedirectToAction("Index");
@@ -70,9 +93,6 @@ namespace DoAnLapTrinhWeb.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
-            // Truyền mật khẩu hiện tại trong DB ra View để hiển thị
-            ViewBag.CurrentPassword = user.password;
-
             return View();
         }
 
@@ -85,9 +105,6 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 return RedirectToAction("Login", "Account");
             }
-
-            // Giữ lại mật khẩu để không bị mất khi load lại form do lỗi
-            ViewBag.CurrentPassword = CurrentPassword;
 
             if (string.IsNullOrEmpty(CurrentPassword) || string.IsNullOrEmpty(NewPassword))
             {
@@ -102,24 +119,31 @@ namespace DoAnLapTrinhWeb.Controllers
             }
 
             // Kiểm tra mật khẩu mới bằng Regex
-            string passwordPattern = @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$";
-            if (!Regex.IsMatch(NewPassword, passwordPattern))
+            if (!AccountPasswords.MeetsPolicy(NewPassword))
             {
                 ModelState.AddModelError("", "Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.");
                 return View();
             }
 
             // Kiểm tra mật khẩu hiện tại
-            if (user.password != CurrentPassword)
+            if (!AccountPasswords.Verify(CurrentPassword, user.password))
             {
                 ModelState.AddModelError("", "Mật khẩu hiện tại không đúng.");
                 return View();
             }
 
             // Lưu mật khẩu mới
-            user.password = NewPassword;
-            db.SaveChanges();
+            var hash = AccountPasswords.Hash(NewPassword);
+            var updated = db.Database.ExecuteSqlCommand(
+                "UPDATE dbo.Users SET password = @p0 WHERE user_id = @p1 AND status = 'Active' AND password COLLATE Latin1_General_100_BIN2 = @p2",
+                hash, user.user_id, user.password);
+            if (updated != 1)
+            {
+                ModelState.AddModelError("", "Mật khẩu đã thay đổi. Vui lòng thử lại.");
+                return View();
+            }
 
+            Session["PasswordStamp"] = AccountPasswords.Fingerprint(hash);
             TempData["SuccessMessage"] = "Đổi mật khẩu thành công!";
             return RedirectToAction("Index");
         }

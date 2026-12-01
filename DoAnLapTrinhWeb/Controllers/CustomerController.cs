@@ -87,12 +87,13 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(phone))
+                phone = phone?.Trim();
+                if (string.IsNullOrWhiteSpace(name) || phone == null ||
+                    !System.Text.RegularExpressions.Regex.IsMatch(phone, @"\A\+?[0-9]{9,14}\z"))
                 {
                     return Json(new { success = false, message = "Vui lòng nhập họ tên và số điện thoại!" });
                 }
 
-                phone = phone.Trim();
                 if (db.Customers.Any(c => c.phone == phone))
                 {
                     return Json(new { success = false, message = "Số điện thoại này đã được đăng ký!" });
@@ -147,8 +148,14 @@ namespace DoAnLapTrinhWeb.Controllers
                 var customer = db.Customers.Find(customerId);
                 if (customer == null) return Json(new { success = false, message = "Không tìm thấy khách hàng." });
 
+                phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+                if (phone != null && (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"\A\+?[0-9]{9,14}\z") ||
+                    db.Customers.Any(c => c.phone == phone && c.customer_id != customerId)))
+                    return Json(new { success = false, message = "Số điện thoại không hợp lệ hoặc đã gắn với hồ sơ khác." });
+
                 if (!string.IsNullOrWhiteSpace(fullName)) customer.full_name = fullName.Trim();
-                customer.phone = !string.IsNullOrWhiteSpace(phone) ? phone.Trim() : null;
+                customer.phone = phone;
+                if (customer.User != null) customer.User.phone = phone;
                 customer.email = !string.IsNullOrWhiteSpace(email) ? email.Trim() : null;
                 customer.birthday = birthday;
 

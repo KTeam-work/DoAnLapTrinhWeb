@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data.Entity;
 using System.Linq;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -17,10 +18,11 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             var employees = db.Users
                 .Include(u => u.Role)
+                .Where(u => u.role_id == "R01" || u.role_id == "R02")
                 .OrderByDescending(u => u.created_at)
                 .ToList();
 
-            ViewBag.Roles = db.Roles.ToList();
+            ViewBag.Roles = db.Roles.Where(r => r.role_id == "R01" || r.role_id == "R02").ToList();
             ViewBag.TotalCount = employees.Count;
 
             return View(employees);
@@ -28,6 +30,7 @@ namespace DoAnLapTrinhWeb.Controllers
 
         // 2. THÊM MỚI NHÂN VIÊN (TỪ MODAL TRANG INDEX)
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public ActionResult Create(string FullName, string RoleId, string Phone, string Email, string Username, string Password)
         {
             try
@@ -49,17 +52,20 @@ namespace DoAnLapTrinhWeb.Controllers
                     finalUsername = finalUsername + new Random().Next(10, 99);
                 }
 
-                // Tự động tạo mật khẩu mặc định "123456" nếu để trống
-                string finalPassword = !string.IsNullOrWhiteSpace(Password) ? Password.Trim() : "123456";
+                if (!AccountPasswords.MeetsPolicy(Password) || (RoleId.Trim() != "R01" && RoleId.Trim() != "R02"))
+                {
+                    TempData["Error"] = "Chọn vai trò quản trị hoặc nhân viên và nhập mật khẩu đủ mạnh.";
+                    return RedirectToAction("Index");
+                }
 
-                string newUserId = GenerateNextUserId();
+                string newUserId = OrderRules.NewId("U");
 
                 var newUser = new User
                 {
                     user_id = newUserId,
                     role_id = RoleId.Trim(),
                     username = finalUsername,
-                    password = finalPassword,
+                    password = AccountPasswords.Hash(Password),
                     full_name = FullName.Trim(),
                     email = !string.IsNullOrWhiteSpace(Email) ? Email.Trim() : $"{finalUsername}@lumitea.com",
                     phone = !string.IsNullOrWhiteSpace(Phone) ? Phone.Trim() : null,
@@ -70,7 +76,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 db.Users.Add(newUser);
                 db.SaveChanges();
 
-                TempData["Success"] = $"Đã thêm nhân viên {FullName} thành công (Tài khoản: {finalUsername} / Mật khẩu: {finalPassword})!";
+                TempData["Success"] = $"Đã thêm nhân viên {FullName} thành công (Tài khoản: {finalUsername})!";
             }
             catch (Exception ex)
             {
@@ -91,7 +97,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 id = id.Trim();
 
                 var user = db.Users.Find(id);
-                if (user == null) return Json(new { success = false, message = "Không tìm thấy nhân viên." });
+                if (user == null || (user.role_id.Trim() != "R01" && user.role_id.Trim() != "R02"))
+                    return Json(new { success = false, message = "Không tìm thấy nhân viên." });
 
                 // Tránh trường hợp tự khóa tài khoản Admin đang đăng nhập
                 string currentUserId = Session["UserId"] != null ? Session["UserId"].ToString().Trim() : "";
@@ -121,7 +128,10 @@ namespace DoAnLapTrinhWeb.Controllers
                 id = id.Trim();
 
                 var user = db.Users.Find(id);
-                if (user == null) return Json(new { success = false, message = "Không tìm thấy nhân viên." });
+                if (user == null || (user.role_id.Trim() != "R01" && user.role_id.Trim() != "R02"))
+                    return Json(new { success = false, message = "Không tìm thấy nhân viên." });
+                if (id == RequestAccess.UserId(Session))
+                    return Json(new { success = false, message = "Không thể xóa tài khoản đang đăng nhập." });
 
                 // Kiểm tra xem nhân viên đã từng tạo đơn hàng, nhập kho hoặc phân ca chưa
                 bool hasHistory = db.Orders.Any(o => o.user_id == id)
@@ -144,26 +154,6 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 return Json(new { success = false, message = ex.Message });
             }
-        }
-
-        // HÀM TỰ SINH MÃ USER TĂNG DẦN: U01, U02, U03... CHUẨN NCHAR(10)
-        private string GenerateNextUserId()
-        {
-            var existingIds = db.Users.Select(u => u.user_id).ToList();
-            int max = 0;
-            foreach (var raw in existingIds)
-            {
-                if (string.IsNullOrWhiteSpace(raw)) continue;
-                string s = raw.Trim();
-                if (s.StartsWith("U", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (int.TryParse(s.Substring(1), out int num))
-                    {
-                        if (num > max) max = num;
-                    }
-                }
-            }
-            return "U" + (max + 1).ToString("D2");
         }
 
         protected override void Dispose(bool disposing)

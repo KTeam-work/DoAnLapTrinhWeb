@@ -1,11 +1,11 @@
-﻿
+
 :root {
-    --lumitea-green: #21554A;
-    --lumitea-green-hover: #194138;
-    --lumitea-green-light: #eef5f3;
-    --bg-light-cream: #fbf9f4;
+    --lumitea-green: var(--brand-accent-text);
+    --lumitea-green-hover: var(--brand-wine);
+    --lumitea-green-light: var(--brand-soft);
+    --bg-light-cream: var(--brand-canvas);
     --card-bg: #ffffff;
-    --border-color: #e6e2d8;
+    --border-color: var(--brand-border);
     --text-main: #2c322e;
     --text-muted: #6c757d;
     --accent-gold: #c29b38;
@@ -13,7 +13,7 @@
 }
 
 body {
-    font-family: 'Inter', sans-serif;
+    font-family: var(--brand-display);
     background-color: var(--bg-light-cream);
     color: var(--text-main);
     padding-bottom: 110px; /* Offset for sticky summary footer */

@@ -1,56 +1,87 @@
-﻿@model IEnumerable<DoAnLapTrinhWeb.Models.Product>
+@model IEnumerable<DoAnLapTrinhWeb.Models.Product>
 @{
-    ViewBag.Title = "Thực Đơn - LumiTea";
+    bool showFavorites = (ViewBag.ShowFavorites as bool?) ?? false;
+    bool canSaveFavorites = !string.IsNullOrWhiteSpace(Session["UserId"]?.ToString());
+    string pageTitle = showFavorites ? "Món yêu thích" : "Thực đơn LumiTea";
+    ViewBag.Title = pageTitle;
     Layout = "~/Views/Shared/_Layout.cshtml";
 
-    
+    var favoriteIds = ViewBag.FavoriteIds as HashSet<string>;
     var categories = ViewBag.Categories as IEnumerable<DoAnLapTrinhWeb.Models.Category>;
+    var loginUrl = Url.Action("Login", "Account", new { returnUrl = Url.Action(showFavorites ? "Favorites" : "Index", "Menu") });
 }
 
-<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<link rel="stylesheet" href="@(Url.Content("~/Css/StyleMenu.css") + "?v=favorite-products")" />
 
-
-
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-
-    <link href="~/Css/StyleMenu.css" rel="stylesheet" />
-</head>
-<body>
+<div class="store-menu">
+    <section class="menu-intro" aria-labelledby="menu-title">
+        <div class="container menu-intro-inner">
+            <div data-reveal>
+                <h1 id="menu-title" class="menu-header-title">@pageTitle</h1>
+                @if (!showFavorites)
+                {
+                    <p>Khám phá trà sữa, matcha và trà trái cây.</p>
+                }
+            </div>
+            @if (!showFavorites)
+            {
+                <div class="search-box position-relative" data-reveal>
+                    <label for="searchInput" class="visually-hidden">Tìm kiếm thức uống</label>
+                    <input type="search" id="searchInput" class="form-control rounded-pill ps-4" placeholder="Tìm kiếm thức uống">
+                    <i class="fa-solid fa-search position-absolute top-50 end-0 translate-middle-y me-3" aria-hidden="true"></i>
+                </div>
+            }
+        </div>
+    </section>
 
     <div class="container py-4">
-        <!-- TIÊU ĐỀ VÀ TÌM KIẾM -->
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
-            <div>
-                <h2 class="fw-extrabold m-0" style="color: var(--lumitea-primary); letter-spacing: -0.8px;">Thực Đơn</h2>
-                <p class="text-muted m-0">Chọn món yêu thích của bạn từ LumiTea</p>
+        @if (TempData["CartError"] != null)
+        {
+            <p class="alert alert-warning">@TempData["CartError"]</p>
+        }
+        @if (canSaveFavorites)
+        {
+            <div id="favoriteRequest" data-url="@Url.Action("SetFavorite", "Menu")" data-login="@loginUrl">
+                @Html.AntiForgeryToken()
             </div>
-            <div class="search-box position-relative" style="max-width: 300px; width: 100%;">
-                <!-- Tính năng tìm kiếm bằng JS -->
-                <input type="text" id="searchInput" class="form-control rounded-pill ps-4" placeholder="Tìm kiếm món...">
-                <i class="fa-solid fa-search position-absolute top-50 end-0 translate-middle-y me-3 text-muted"></i>
-            </div>
-        </div>
+            <p id="favoriteStatus" role="status" class="visually-hidden"></p>
+            <p id="favoriteError" role="alert" class="text-danger fw-semibold" hidden></p>
+        }
 
-        <!-- DANH MỤC LẤY TỪ VIEWBAG -->
-        <ul class="nav nav-pills category-filter mb-4 border-bottom pb-3" id="categoryTabs">
-            <li class="nav-item">
-                <a class="nav-link active filter-btn" data-category="all">Tất cả</a>
-            </li>
-            @if (categories != null)
-            {
-                foreach (var category in categories)
-                {
+        @if (showFavorites)
+        {
+            <a class="btn btn-outline-secondary rounded-pill mb-4" href="@Url.Action("Index", "Menu")">
+                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Về thực đơn
+            </a>
+            <section id="favoriteEmpty" class="favorite-empty text-center" tabindex="-1" hidden="@(Model.Any() ? "hidden" : null)">
+                <i class="bi bi-heart" aria-hidden="true"></i>
+                <h2 class="h4 fw-bold">Bạn chưa lưu món nào</h2>
+                <p class="mb-0 text-muted">Chạm vào trái tim trên món bạn thích để lưu vào đây.</p>
+            </section>
+        }
+        else
+        {
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-4 border-bottom pb-3">
+                <ul class="nav nav-pills category-filter" id="categoryTabs" data-reveal>
                     <li class="nav-item">
-                        <a class="nav-link filter-btn" data-category="@category.category_id">@category.category_name</a>
+                        <button type="button" class="nav-link active filter-btn" data-category="all" aria-pressed="true">Tất cả</button>
                     </li>
-                }
-            }
-        </ul>
+                    @if (categories != null)
+                    {
+                        foreach (var category in categories)
+                        {
+                            <li class="nav-item">
+                                <button type="button" class="nav-link filter-btn" data-category="@category.category_id" aria-pressed="false">@category.category_name</button>
+                            </li>
+                        }
+                    }
+                </ul>
+                <a class="btn favorite-list-link rounded-pill" href="@Url.Action("Favorites", "Menu")">
+                    <i class="bi bi-heart me-1" aria-hidden="true"></i> Món yêu thích
+                </a>
+            </div>
+        }
 
         <!-- SẢN PHẨM LẤY TỪ MODEL -->
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4" id="productList">
@@ -58,12 +89,14 @@
             {
                 foreach (var product in Model)
                 {
-                    var isAvailable = (product.status == "Available");
+                    var isAvailable = (product.status == "Available") && (!showFavorites || product.Category?.status == "Active");
+                    var productId = product.product_id.Trim();
+                    var isFavorite = showFavorites || (favoriteIds?.Contains(productId) ?? false);
                     var opacityStyle = isAvailable ? "" : "opacity: 0.6;";
                     var imageUrl = string.IsNullOrEmpty(product.image_url) ? "~/Assets/default.jpg" : product.image_url;
 
                     <!-- Thêm data-category và class product-item để dùng JS lọc -->
-                    <div class="col product-item" data-category="@product.category_id">
+                    <div class="col product-item" data-reveal data-category="@product.category_id">
                         <div class="card product-card h-100" style="@opacityStyle">
                             <div class="product-img-wrapper">
                                 @if (!isAvailable)
@@ -71,6 +104,20 @@
                                     <span class="badge bg-danger position-absolute top-0 start-0 m-2 z-1">Hết hàng</span>
                                 }
                                 <img src="@Url.Content(imageUrl)" alt="@product.name" />
+                                @if (canSaveFavorites)
+                                {
+                                    <button type="button" class="favorite-heart" data-favorite-id="@productId" data-product-name="@product.name"
+                                            aria-label="Yêu thích @product.name" aria-pressed="@(isFavorite ? "true" : "false")"
+                                            title="@(isFavorite ? "Bỏ yêu thích" : "Lưu món yêu thích")">
+                                        <i class="bi @(isFavorite ? "bi-heart-fill" : "bi-heart")" aria-hidden="true"></i>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <a class="favorite-heart" href="@loginUrl" aria-label="Đăng nhập để lưu @product.name" title="Đăng nhập để lưu món">
+                                        <i class="bi bi-heart" aria-hidden="true"></i>
+                                    </a>
+                                }
                             </div>
                             <div class="card-body d-flex flex-column">
                                 <h5 class="card-title fw-bold text-dark mb-1 fs-6 product-title">@product.name</h5>
@@ -83,7 +130,7 @@
                                     @if (isAvailable)
                                     {
                                         <!-- Truyền ProductId vào data-id để Modal dùng -->
-                                        <button class="btn btn-add-cart px-3 btn-open-modal" data-id="@product.product_id">
+                                        <button type="button" class="btn btn-add-cart px-3 btn-open-modal" data-id="@product.product_id" aria-label="Chọn @product.name">
                                             <i class="fa-solid fa-plus"></i>
                                         </button>
                                     }
@@ -108,7 +155,8 @@
             <div class="modal-content border-0 rounded-4 overflow-hidden">
 
                 <!-- Bọc form gửi sang CartController -->
-                <form id="addToCartForm" action="/Cart/Add" method="POST">
+                <form id="addToCartForm" action="@Url.Action("Add", "Cart")" method="POST">
+                    @Html.AntiForgeryToken()
                     <input type="hidden" name="ProductId" id="modalProductId" value="" />
                     <input type="hidden" name="BasePrice" id="modalBasePrice" value="0" />
 
@@ -142,12 +190,12 @@
                                 <button class="btn btn-outline-secondary" type="button" id="btnPlus">+</button>
                             </div>
                             <!-- Vùng hiển thị tổng tiền -->
-                            <h4 class="fw-extrabold m-0 text-danger" id="modalTotalPrice" style="color: var(--lumitea-primary) !important;">0 đ</h4>
+                            <h4 class="menu-total fw-bold m-0" id="modalTotalPrice">0 đ</h4>
                         </div>
                     </div>
 
                     <div class="modal-footer border-0 p-3 bg-white">
-                        <button type="submit" class="btn w-100 py-2 fs-5 text-dark" style="background-color: var(--lumitea-accent); font-weight: 700; border-radius: 12px;">
+                        <button type="submit" class="btn btn-menu-order w-100 py-2 fs-5">
                             Thêm vào giỏ hàng
                         </button>
                     </div>
@@ -157,9 +205,70 @@
         </div>
     </div>
 
+    @if (canSaveFavorites)
+    {
+        <script>
+            (function () {
+                const config = document.getElementById('favoriteRequest');
+                const productList = document.getElementById('productList');
+                const empty = document.getElementById('favoriteEmpty');
+                const status = document.getElementById('favoriteStatus');
+                const errorMessage = document.getElementById('favoriteError');
+                const token = config.querySelector('input[name="__RequestVerificationToken"]').value;
+
+                productList.addEventListener('click', async function (event) {
+                    const button = event.target.closest('button[data-favorite-id]');
+                    if (!button || button.getAttribute('aria-disabled') === 'true') return;
+
+                    const favorite = button.getAttribute('aria-pressed') !== 'true';
+                    errorMessage.hidden = true;
+                    button.setAttribute('aria-disabled', 'true');
+
+                    try {
+                        const response = await fetch(config.dataset.url, {
+                            method: 'POST',
+                            body: new URLSearchParams({
+                                __RequestVerificationToken: token,
+                                productId: button.dataset.favoriteId,
+                                favorite: String(favorite)
+                            })
+                        });
+                        if (response.status === 401) {
+                            window.location.assign(config.dataset.login);
+                            return;
+                        }
+                        if (!response.ok) throw new Error('Favorite request failed');
+
+                        const result = await response.json();
+                        button.setAttribute('aria-pressed', String(result.favorite));
+                        button.title = result.favorite ? 'Bỏ yêu thích' : 'Lưu món yêu thích';
+                        const icon = button.querySelector('i');
+                        icon.classList.toggle('bi-heart-fill', result.favorite);
+                        icon.classList.toggle('bi-heart', !result.favorite);
+                        status.textContent = result.favorite
+                            ? 'Đã lưu ' + button.dataset.productName + ' vào món yêu thích.'
+                            : 'Đã bỏ ' + button.dataset.productName + ' khỏi món yêu thích.';
+
+                        if (empty && !result.favorite) {
+                            const restoreFocus = document.activeElement === button;
+                            button.closest('.product-item').remove();
+                            const remaining = productList.querySelector('button[data-favorite-id]');
+                            empty.hidden = remaining !== null;
+                            if (restoreFocus) (remaining || empty).focus();
+                        }
+                    } catch {
+                        errorMessage.textContent = 'Chưa thể cập nhật món yêu thích. Bạn thử lại nhé.';
+                        errorMessage.hidden = false;
+                    } finally {
+                        button.removeAttribute('aria-disabled');
+                    }
+                });
+            })();
+        </script>
+    }
+
     <!-- SCRIPTS CƠ BẢN -->
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 
     <script>
         $(document).ready(function () {
@@ -167,7 +276,8 @@
             // 1. TÍNH NĂNG LỌC THEO DANH MỤC
             $('.filter-btn').click(function () {
                 // Đổi style tab đang chọn
-                $('.filter-btn').removeClass('active'); $(this).addClass('active');
+                $('.filter-btn').removeClass('active').attr('aria-pressed', 'false');
+                $(this).addClass('active').attr('aria-pressed', 'true');
 
                 var categoryId = $(this).data('category');
 
@@ -179,7 +289,7 @@
             });
 
             // 2. TÍNH NĂNG TÌM KIẾM NHANH (Bằng tên món)
-            $('#searchInput').on('keyup', function () {
+            $('#searchInput').on('input', function () {
                 var value = $(this).val().toLowerCase(); $('.product-item').filter(function () {
                     var title = $(this).find('.product-title').text().toLowerCase(); $(this).toggle(title.indexOf(value) > -1);
                 });
@@ -305,5 +415,4 @@
     </script>
 
 
-</body>
-</html>
+</div>

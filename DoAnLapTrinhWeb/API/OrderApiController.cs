@@ -1,4 +1,5 @@
-﻿using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,7 +23,8 @@ namespace DoAnLapTrinhWeb.API
         {
             try
             {
-                var query = db.Orders.AsQueryable();
+                var query = RequestAccess.IsStaff(Session) ? db.Orders.AsQueryable() :
+                    OrderRules.OwnedOrders(db, RequestAccess.UserId(Session));
 
                 if (!string.IsNullOrEmpty(customerId))
                 {
@@ -62,7 +64,9 @@ namespace DoAnLapTrinhWeb.API
         {
             try
             {
-                var order = db.Orders.FirstOrDefault(o => o.order_id == id);
+                var orders = RequestAccess.IsStaff(Session) ? db.Orders.AsQueryable() :
+                    OrderRules.OwnedOrders(db, RequestAccess.UserId(Session));
+                var order = orders.FirstOrDefault(o => o.order_id == id);
                 if (order == null)
                 {
                     return Json(new { success = false, message = "Không tìm thấy đơn hàng", data = (object)null }, JsonRequestBehavior.AllowGet);
@@ -117,199 +121,170 @@ namespace DoAnLapTrinhWeb.API
         [Route("")]
         public JsonResult CreateOrder(ApiOrderRequest request)
         {
-            if (request == null || request.Items == null || !request.Items.Any())
+            var userId = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(userId))
             {
-                return Json(new { success = false, message = "Dữ liệu đơn hàng không hợp lệ", data = (object)null });
+                Response.StatusCode = 401;
+                return Json(new { success = false, message = "Vui lòng đăng nhập." });
             }
+            if (request?.Items == null || request.Items.Count == 0 || request.Items.Count > 100 ||
+                request.Items.Any(i => i == null) || !OrderRules.IsDeliveryType(request.DeliveryType) ||
+                !OrderRules.IsOnlinePaymentMethod(request.PaymentMethod ?? "Cash") ||
+                (request.PaymentMethod == "Banking" && !DoAnLapTrinhWeb.Controllers.PaymentController.BankTransferConfigured) ||
+                (request.DeliveryType == "Delivery" && string.IsNullOrWhiteSpace(request.DeliveryAddress)) ||
+                (request.DeliveryAddress?.Length ?? 0) > 255 || (request.Note?.Length ?? 0) > 500)
+                return Json(new { success = false, message = "Dữ liệu đơn hàng không hợp lệ." });
 
+            Order order;
+            string method = request.PaymentMethod ?? "Cash";
             using (var transaction = db.Database.BeginTransaction())
             {
                 try
                 {
-                    string orderId = "OD" + DateTime.Now.ToString("yyMMdd") + new Random().Next(10, 99).ToString();
-                    decimal totalAmount = request.Items.Sum(i => i.TotalPrice) + (request.DeliveryType == "Delivery" ? 15000 : 0) - request.DiscountAmount;
-                    if (totalAmount < 0) totalAmount = 0;
+                    var items = request.Items.Select(i => OrderRules.PriceItem(db, i.ProductId, i.SizeId,
+                        i.Toppings?.Select(t => t?.ToppingId), i.Quantity, i.Note)).ToList();
+                    var subtotal = items.Sum(i => i.TotalPrice);
+                    var voucher = string.IsNullOrWhiteSpace(request.VoucherId) ? null :
+                        db.Vouchers.FirstOrDefault(v => v.voucher_id == request.VoucherId.Trim());
+                    var discount = string.IsNullOrWhiteSpace(request.VoucherId) ? 0m :
+                        OrderRules.VoucherDiscount(voucher, subtotal, DateTime.Now);
+                    var total = subtotal - discount + (request.DeliveryType == "Delivery" ? OrderRules.DeliveryFee : 0m);
+                    var customerId = db.Customers.Where(c => c.user_id == userId).Select(c => c.customer_id).FirstOrDefault();
 
-                    var newOrder = new Order
+                    order = new Order
                     {
-                        order_id = orderId,
-                        customer_id = string.IsNullOrEmpty(request.CustomerId) ? null : request.CustomerId,
-                        user_id = null,
-                        source = "App", // Phân biệt đơn tạo từ App
-                        delivery_type = request.DeliveryType ?? "Delivery",
-                        voucher_id = string.IsNullOrEmpty(request.VoucherId) ? null : request.VoucherId,
-                        discount_amount = request.DiscountAmount,
-                        total_amount = totalAmount,
-                        status = "Pending",
-                        note = request.Note,
-                        created_at = DateTime.Now
+                        order_id = OrderRules.NewId("OD"), user_id = userId, customer_id = customerId,
+                        source = "Online", delivery_type = request.DeliveryType, status = "Pending",
+                        voucher_id = voucher?.voucher_id, discount_amount = discount, total_amount = total,
+                        note = request.Note?.Trim(), created_at = DateTime.Now, redeemed_points = 0,
+                        delivery_address = request.DeliveryType == "Delivery" ? request.DeliveryAddress.Trim() : "Nhận tại cửa hàng"
                     };
-                    db.Orders.Add(newOrder);
-
-                    foreach (var item in request.Items)
+                    db.Orders.Add(order);
+                    OrderRules.AddLines(db, order.order_id, items);
+                    OrderRules.RecordStatus(db, order, null, userId);
+                    db.Payments.Add(new Payment
                     {
-                        string orderDetailId = "DT" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper();
-
-                        var orderDetail = new OrderDetail
-                        {
-                            order_detail_id = orderDetailId,
-                            order_id = orderId,
-                            product_id = item.ProductId,
-                            size_id = item.SizeId,
-                            quantity = item.Quantity,
-                            unit_price_snapshot = item.BasePrice + item.SizePrice,
-                            total_price_snapshot = item.TotalPrice,
-                            note = item.Note
-                        };
-                        db.OrderDetails.Add(orderDetail);
-
-                        if (item.Toppings != null && item.Toppings.Any())
-                        {
-                            foreach (var topping in item.Toppings)
-                            {
-                                var detailTopping = new OrderDetailTopping
-                                {
-                                    id = "TP" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper(),
-                                    order_detail_id = orderDetailId,
-                                    topping_id = topping.ToppingId,
-                                    price_snapshot = topping.Price,
-                                    quantity = item.Quantity
-                                };
-                                db.OrderDetailToppings.Add(detailTopping);
-                            }
-                        }
-                    }
-
-                    // Ghi lịch sử
-                    var history = new OrderStatusHistory
-                    {
-                        history_id = "HS" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper(),
-                        order_id = orderId,
-                        old_status = null,
-                        new_status = "Pending",
-                        changed_at = DateTime.Now
-                    };
-                    db.OrderStatusHistories.Add(history);
-
-                    db.Configuration.ValidateOnSaveEnabled = false;
+                        payment_id = OrderRules.NewId("PM"), order_id = order.order_id, payment_method = method,
+                        amount = total, payment_status = total == 0m ? "Paid" : "Pending",
+                        paid_at = total == 0m ? (DateTime?)DateTime.Now : null
+                    });
                     db.SaveChanges();
                     transaction.Commit();
-                    db.Configuration.ValidateOnSaveEnabled = true;
-
-                    return Json(new { success = true, message = "Tạo đơn hàng thành công", data = new { OrderId = orderId } });
                 }
-                catch (Exception ex)
+                catch (InvalidOperationException ex)
                 {
-                    transaction.Rollback();
-                    return Json(new { success = false, message = "Lỗi tạo đơn: " + ex.Message, data = (object)null });
+                    return Json(new { success = false, message = ex.Message });
+                }
+                catch (System.Data.Entity.Infrastructure.DbUpdateException)
+                {
+                    return Json(new { success = false, message = "Không thể tạo đơn. Vui lòng thử lại." });
                 }
             }
+
+            NotificationService.NotifyNewOrder(order.order_id);
+            return Json(new
+            {
+                success = true, message = "Đã tạo đơn hàng",
+                data = new
+                {
+                    OrderId = order.order_id, TotalAmount = order.total_amount,
+                    PaymentUrl = order.total_amount == 0m || method == "Cash" ? null :
+                        Url.Action(method == "VNPay" ? "CreatePaymentUrl" : "Index", "Payment", new { orderId = order.order_id })
+                }
+            });
         }
 
         [HttpPut]
         [Route("{id}/status")]
-        public JsonResult UpdateStatus(string id, string newStatus, string userId = null)
+        public JsonResult UpdateStatus(string id, string newStatus, string bankReference = null)
         {
-            if (string.IsNullOrEmpty(newStatus))
+            var actor = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(actor) || !RequestAccess.IsStaff(Session))
             {
-                return Json(new { success = false, message = "Trạng thái không được để trống", data = (object)null });
+                Response.StatusCode = 403;
+                return Json(new { success = false, message = "Bạn không có quyền cập nhật đơn." });
             }
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(newStatus))
+                return Json(new { success = false, message = "Mã đơn hoặc trạng thái không hợp lệ." });
 
+            string notifyUser;
+            string changedOrderId;
             using (var transaction = db.Database.BeginTransaction())
             {
                 try
                 {
-                    var order = db.Orders.FirstOrDefault(o => o.order_id == id);
-                    if (order == null)
+                    var order = OrderRules.LockOrder(db, id.Trim());
+                    if (order == null) return Json(new { success = false, message = "Không tìm thấy đơn hàng." });
+                    if (order.status == newStatus) return Json(new { success = true, message = "Trạng thái đã được cập nhật." });
+                    if (!OrderRules.CanTransition(order, newStatus))
+                        return Json(new { success = false, message = "Không thể chuyển sang trạng thái này." });
+
+                    var payment = db.Payments.FirstOrDefault(p => p.order_id == order.order_id);
+                    if (newStatus == "Confirmed")
                     {
-                        return Json(new { success = false, message = "Không tìm thấy đơn hàng", data = (object)null });
-                    }
-
-                    string oldStatus = order.status;
-                    order.status = newStatus;
-
-                    // Ghi nhận lịch sử đổi trạng thái
-                    var history = new OrderStatusHistory
-                    {
-                        history_id = "HS" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper(),
-                        order_id = order.order_id,
-                        old_status = oldStatus,
-                        new_status = newStatus,
-                        changed_by = string.IsNullOrEmpty(userId) ? null : userId,
-                        changed_at = DateTime.Now
-                    };
-                    db.OrderStatusHistories.Add(history);
-
-                    // ===============================================================
-                    // LOGIC TỰ ĐỘNG CHỐT THANH TOÁN & CỘNG ĐIỂM
-                    // ===============================================================
-                    if (newStatus == "Completed")
-                    {
-                        string cleanOrderId = id.Trim();
-
-                        // 1. Chốt thanh toán (CHỈ CHO TIỀN MẶT)
-                        var payment = db.Payments.FirstOrDefault(p => p.order_id.Trim() == cleanOrderId);
-                        if (payment != null && payment.payment_method == "Cash" && payment.payment_status == "Pending")
+                        if (payment == null || payment.amount != order.total_amount)
+                            throw new InvalidOperationException("Đơn hàng chưa có giao dịch khớp.");
+                        if (payment.payment_status != "Paid" && payment.payment_method != "Cash")
                         {
+                            var reference = bankReference?.Trim();
+                            if (payment.payment_method != "Banking" || !RequestAccess.IsAdmin(Session) ||
+                                string.IsNullOrWhiteSpace(reference) || !Regex.IsMatch(reference, @"^[A-Za-z0-9_.-]{5,70}$"))
+                                throw new InvalidOperationException("Cần xác nhận giao dịch chuyển khoản trước khi nhận đơn.");
+                            var code = "BANK-" + reference.ToUpperInvariant();
+                            int used = db.Database.SqlQuery<int>(
+                                "SELECT COUNT(*) FROM dbo.Payments WITH (UPDLOCK, HOLDLOCK) WHERE transaction_code = @p0", code).Single();
+                            if (used > 0) throw new InvalidOperationException("Mã giao dịch đã được dùng cho đơn khác.");
+                            payment.transaction_code = code;
                             payment.payment_status = "Paid";
                             payment.paid_at = DateTime.Now;
                         }
-
-                        // 2. CỘNG ĐIỂM TÍCH LŨY (TẤT CẢ PHƯƠNG THỨC THANH TOÁN)
-                        if (oldStatus != "Completed")
-                        {
-                            string cleanCusId = (order.customer_id ?? "").Trim();
-                            string cleanUsrId = (order.user_id ?? "").Trim();
-
-                            var customerData = db.Customers.FirstOrDefault(c =>
-                                (!string.IsNullOrEmpty(cleanCusId) && c.customer_id.Trim() == cleanCusId) ||
-                                (!string.IsNullOrEmpty(cleanUsrId) && c.user_id != null && c.user_id.Trim() == cleanUsrId));
-
-                            if (customerData != null)
-                            {
-                                if (string.IsNullOrEmpty(order.customer_id))
-                                {
-                                    order.customer_id = customerData.customer_id;
-                                }
-
-                                // TÍNH ĐIỂM DỰA TRÊN TỔNG TIỀN ĐÃ TRỪ KHUYẾN MÃI/ĐIỂM (TotalAmount)
-                                int pointsEarned = (int)(order.total_amount / 10000m);
-                                customerData.loyalty_point += pointsEarned;
-                            }
-                        }
                     }
 
-                    // ===============================================================
-                    // HOÀN ĐIỂM KHI HỦY ĐƠN (đơn online đã dùng điểm để đổi)
-                    // ===============================================================
-                    if (newStatus == "Cancelled" && oldStatus != "Cancelled" && oldStatus != "Completed")
+                    if (newStatus == "Completed")
+                        OrderRules.Complete(db, order, payment, actor, allowCashSettlement: true);
+
+                    if (newStatus == "Cancelled")
                     {
-                        var m = Regex.Match(order.note ?? "", @"Đã dùng\s+(\d+)\s+điểm");
-                        string cusId = (order.customer_id ?? "").Trim();
-                        if (m.Success && !string.IsNullOrEmpty(cusId))
+                        if (payment?.payment_status == "Paid" && payment.amount > 0m)
+                            throw new InvalidOperationException("Phải đối soát và xử lý hoàn tiền trước khi hủy đơn đã thanh toán.");
+                        if (payment?.payment_status == "Pending") payment.payment_status = "Failed";
+                        if (order.redeemed_points.GetValueOrDefault() > 0 && order.customer_id != null)
                         {
-                            var cus = db.Customers.FirstOrDefault(c => c.customer_id.Trim() == cusId);
-                            if (cus != null)
-                            {
-                                cus.loyalty_point += int.Parse(m.Groups[1].Value);
-                            }
+                            var customer = OrderRules.LockCustomer(db, order.customer_id);
+                            if (customer != null) customer.loyalty_point += order.redeemed_points.Value;
                         }
                     }
 
-                    db.Configuration.ValidateOnSaveEnabled = false;
-                    db.SaveChanges(); // Lệnh này sẽ lưu MỌI thay đổi (Order, Payment, Customer)
+                    var previous = order.status;
+                    order.status = newStatus;
+                    OrderRules.RecordStatus(db, order, previous, actor);
+                    notifyUser = order.user_id ?? order.Customer?.user_id;
+                    changedOrderId = order.order_id.Trim();
+                    db.SaveChanges();
                     transaction.Commit();
-                    db.Configuration.ValidateOnSaveEnabled = true;
-
-                    return Json(new { success = true, message = "Cập nhật trạng thái thành công", data = new { OrderId = id, Status = newStatus } });
                 }
-                catch (Exception ex)
+                catch (InvalidOperationException ex)
                 {
-                    transaction.Rollback();
-                    return Json(new { success = false, message = "Lỗi cập nhật: " + ex.Message, data = (object)null });
+                    return Json(new { success = false, message = ex.Message });
+                }
+                catch (System.Data.Entity.Infrastructure.DbUpdateException)
+                {
+                    return Json(new { success = false, message = "Không thể cập nhật đơn. Vui lòng thử lại." });
                 }
             }
+
+            var labels = new Dictionary<string, string>
+            {
+                ["Confirmed"] = "Đơn hàng đã được xác nhận", ["Preparing"] = "Đơn hàng đang pha chế",
+                ["Ready"] = "Món đã sẵn sàng", ["Delivering"] = "Đơn hàng đang giao",
+                ["Completed"] = "Đơn hàng hoàn tất", ["Cancelled"] = "Đơn hàng đã bị hủy"
+            };
+            if (!string.IsNullOrWhiteSpace(notifyUser) && labels.TryGetValue(newStatus, out var title))
+                NotificationService.NotifyOrderStatus(notifyUser, changedOrderId, title);
+
+            return Json(new { success = true, message = "Cập nhật trạng thái thành công", data = new { OrderId = changedOrderId, Status = newStatus } });
         }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -326,7 +301,9 @@ namespace DoAnLapTrinhWeb.API
     public class ApiOrderRequest
     {
         public string CustomerId { get; set; }
+        public string UserId { get; set; }
         public string DeliveryType { get; set; }
+        public string DeliveryAddress { get; set; }
         public string PaymentMethod { get; set; }
         public string VoucherId { get; set; }
         public decimal DiscountAmount { get; set; }

@@ -1,10 +1,14 @@
-﻿@using DoAnLapTrinhWeb.Models
+@using DoAnLapTrinhWeb.Models
 @{
     string userId = Session["UserId"]?.ToString();
     string fullName = Session["FullName"]?.ToString() ?? Session["Username"]?.ToString();
     string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
     bool isAdmin = (userRole == "R01");
     bool isStaff = (userRole == "R02");
+    string currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    string currentAction = ViewContext.RouteData.Values["action"]?.ToString();
+    bool isHomePage = string.Equals(currentController, "Home", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(currentAction, "Index", StringComparison.OrdinalIgnoreCase);
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -22,8 +26,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
-    <!-- FILE CSS GỐC CHO NAVBAR XANH RÊU + LOGO TRÒN GIỮA -->
     <link rel="stylesheet" href="~/Css/styleNavbar.css" />
+    <link rel="stylesheet" href="~/Css/StyleStorefront.css" />
     <style>
         /* Đảm bảo thanh navbar không cắt cụt menu thả xuống */
         .admin-navbar, .navbar-inner, .navbar-right {
@@ -79,26 +83,23 @@
     </style>
 </head>
 
-<body>
+<body class="storefront @(isHomePage ? "storefront-home" : "")">
 
-    <!-- =====================================================
-         NAVBAR CHUẨN: XANH RÊU - LOGO TRẮNG Ở GIỮA (CHO KHÁCH)
-    ====================================================== -->
-    <nav class="admin-navbar">
+    <nav class="admin-navbar" aria-label="Điều hướng chính">
         <div class="navbar-inner">
 
             <!-- ==================== MENU BÊN TRÁI ==================== -->
             <div class="menu-side left">
                 <div class="main-menu">
                     <div class="menu-item">
-                        <a href="@Url.Action("Index", "Home")" class="menu-link">
+                        <a href="@Url.Action("Index", "Home")" class="menu-link" aria-current="@(currentController == "Home" ? "page" : null)">
                             <i class="bi bi-house-door"></i>
                             <span>Trang chủ</span>
                         </a>
                     </div>
 
                     <div class="menu-item">
-                        <a href="@Url.Action("Index", "Menu")" class="menu-link">
+                        <a href="@Url.Action("Index", "Menu")" class="menu-link" aria-current="@(currentController == "Menu" ? "page" : null)">
                             <i class="bi bi-cup-hot"></i>
                             <span>Thực đơn</span>
                         </a>
@@ -106,11 +107,7 @@
                 </div>
             </div>
 
-            <!-- ==================== LOGO TRÒN TRẮNG Ở CHÍNH GIỮA ==================== -->
             <a href="@Url.Action("Index", "Home")" class="brand">
-                <div class="brand-icon">
-                    <i class="bi bi-cup-hot-fill"></i>
-                </div>
                 <div class="brand-text">
                     <span class="brand-name">LumiTea</span>
                     <span class="brand-sub">Trà Sữa Đậm Vị</span>
@@ -123,7 +120,7 @@
 
                     <!-- GIỎ HÀNG -->
                     <div class="menu-item">
-                        <a href="@Url.Action("Index", "Cart")" class="menu-link">
+                        <a href="@Url.Action("Index", "Cart")" class="menu-link" aria-current="@(currentController == "Cart" ? "page" : null)">
                             <i class="bi bi-bag"></i>
                             <span>Giỏ hàng</span>
                         </a>
@@ -131,19 +128,16 @@
 
                     <!-- THÔNG BÁO VÀ TÀI KHOẢN -->
                     <div class="navbar-right">
-                        <div class="notification">
-                            <i class="bi bi-bell"></i>
-                            <span class="notification-badge">0</span>
-                        </div>
+                        @Html.Partial("_NotificationDropdown")
 
                         @if (string.IsNullOrEmpty(userId))
                         {
                             <!-- CHƯA ĐĂNG NHẬP -->
                             <div class="d-flex align-items-center gap-2 ms-2">
-                                <a href="@Url.Action("Login", "Account")" class="btn btn-outline-light btn-sm rounded-pill px-3 py-1" style="font-size: 0.85rem;">
+                                <a href="@Url.Action("Login", "Account")" class="btn btn-outline-light btn-sm rounded-pill px-3 py-1">
                                     Đăng nhập
                                 </a>
-                                <a href="@Url.Action("Register", "Account")" class="btn btn-warning btn-sm rounded-pill px-3 py-1 text-dark fw-bold" style="font-size: 0.85rem;">
+                                <a href="@Url.Action("Register", "Account")" class="btn store-register btn-sm rounded-pill px-3 py-1 fw-bold">
                                     Đăng ký
                                 </a>
                             </div>
@@ -188,6 +182,11 @@
                                     }
 
                                     <li>
+                                        <a class="dropdown-item py-2" href="@Url.Action("Favorites", "Menu")">
+                                            <i class="bi bi-heart me-2" aria-hidden="true"></i> Món yêu thích
+                                        </a>
+                                    </li>
+                                    <li>
                                         <a class="dropdown-item py-2" href="@Url.Action("History", "Order")">
                                             <i class="bi bi-bag-check me-2"></i> Đơn mua của tôi
                                         </a>
@@ -199,9 +198,12 @@
                                     </li>
                                     <li><hr class="dropdown-divider"></li>
                                     <li>
-                                        <a class="dropdown-item py-2 text-danger" href="@Url.Action("Logout", "Account")">
-                                            <i class="bi bi-box-arrow-right me-2"></i> Đăng xuất
-                                        </a>
+                                        <form method="post" action="@Url.Action("Logout", "Account")">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="dropdown-item py-2 text-danger">
+                                                <i class="bi bi-box-arrow-right me-2"></i> Đăng xuất
+                                            </button>
+                                        </form>
                                     </li>
                                 </ul>
                             </div>
@@ -216,11 +218,12 @@
     </nav>
 
     <!-- NỘI DUNG CHÍNH CÁC VIEW CON CỦA KHÁCH -->
-    <main class="p-0">
+    <main class="store-content p-0">
         @RenderBody()
     </main>
 
     <!-- Bootstrap 5 Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script defer src="~/Scripts/StorefrontMotion.js"></script>
 </body>
 </html>
