@@ -11,6 +11,10 @@
 
     // Mặc định chọn sản phẩm đầu tiên trong danh sách để hiển thị bên phải
     var firstProduct = Model.FirstOrDefault();
+
+    // Danh sách ảnh được Controller lấy từ thư mục Assets
+    var productImages = ViewBag.ProductImages as List<string>
+        ?? new List<string>();
 }
 
 <link rel="stylesheet" href="~/Css/styleProduct_index.css" />
@@ -92,9 +96,9 @@
         border: 1px solid transparent;
     }
 
-        .pos-product-item:hover {
-            background-color: #f8faf9;
-        }
+    .pos-product-item:hover {
+        background-color: #f8faf9;
+    }
 
         .pos-product-item.active {
             background-color: var(--brand-soft);
@@ -126,7 +130,7 @@
         flex: 1;
         padding: 20px 24px;
         overflow-y: auto;
-        height: calc(100vh - 195px);
+        height: calc(100vh - 135px);
     }
 
     .pos-card {
@@ -146,7 +150,7 @@
         letter-spacing: 0.4px;
     }
 
-    /* Toggle Status Button Group (Giống "Còn hàng / Hết hàng") */
+    /* Toggle Status Button Group */
     .status-toggle-group {
         display: flex;
         background: #f1f4f3;
@@ -173,11 +177,11 @@
             box-shadow: 0 2px 5px rgba(0,0,0,0.06);
         }
 
-        .status-toggle-btn.active-unavailable {
-            background: #ffffff;
-            color: #dc3545;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.06);
-        }
+    .status-toggle-btn.active-unavailable {
+        background: #ffffff;
+        color: #dc3545;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.06);
+    }
 
     /* Action list bên phải */
     .pos-action-item {
@@ -199,13 +203,13 @@
         text-align: left;
     }
 
-        .pos-action-item:last-child {
-            border-bottom: none;
-        }
+    .pos-action-item:last-child {
+        border-bottom: none;
+    }
 
-        .pos-action-item:hover {
-            background: #f8faf9;
-        }
+    .pos-action-item:hover {
+        background: #f8faf9;
+    }
 
     /* Sticky Bottom Footer */
     .pos-footer {
@@ -253,7 +257,7 @@
                 <select name="category" class="form-select form-select-sm" aria-label="Danh mục" onchange="this.form.submit()">
                     <option value="">Tất cả danh mục</option>
                     @foreach (var cat in categories)
-                    {
+                     {
                         string catName = cat.category_name ?? "";
                         <option value="@catName" @((string)ViewBag.Category == catName ? "selected" : "")>@catName</option>
                     }
@@ -271,7 +275,7 @@
             </form>
         </div>
 
-        <!-- Sub-navigation Tabs giống ảnh mẫu -->
+        <!-- Sub-navigation Tabs -->
         <div class="pos-tabs">
             <span class="pos-tab-item active">Sản phẩm (@Model.Count)</span>
         </div>
@@ -301,7 +305,6 @@
                         decimal minPrice = sizes.Any() ? sizes.Min(x => x.price_add) : 0;
                         string pId = product.product_id != null ? product.product_id.Trim() : "";
 
-                        // Lấy giá từng size S, M, L
                         var sizeSObj = sizes.FirstOrDefault(s => s.size_name != null && (s.size_name.Trim() == "S" || s.size_name.Trim() == "Size S"));
                         var sizeMObj = sizes.FirstOrDefault(s => s.size_name != null && (s.size_name.Trim() == "M" || s.size_name.Trim() == "Size M"));
                         var sizeLObj = sizes.FirstOrDefault(s => s.size_name != null && (s.size_name.Trim() == "L" || s.size_name.Trim() == "Size L"));
@@ -313,10 +316,11 @@
                         string catName = product.Category != null ? product.Category.category_name : "Khác";
                         int toppingCount = product.ProductToppings != null ? product.ProductToppings.Count : 0;
 
-                        // Chuỗi tên các topping đi kèm
                         string toppingNames = product.ProductToppings != null && product.ProductToppings.Any()
                             ? string.Join(", ", product.ProductToppings.Select(t => t.Topping != null ? t.Topping.name : "Topping"))
                             : "Chưa có topping đi kèm";
+
+                        string imgUrl = !string.IsNullOrEmpty(product.image_url) ? Url.Content(product.image_url) : "";
 
                         <div class="pos-product-item @(i == 0 ? "active" : "")"
                              onclick="selectProduct(this)"
@@ -325,6 +329,7 @@
                              data-category="@catName"
                              data-status="@product.status"
                              data-description="@product.description"
+                             data-image="@imgUrl"
                              data-price-s="@valS"
                              data-price-m="@valM"
                              data-price-l="@valL"
@@ -377,7 +382,6 @@
                 string initCat = firstProduct.Category != null ? firstProduct.Category.category_name : "";
                 string initId = firstProduct.product_id?.Trim() ?? "";
 
-                <!-- Tiêu đề sản phẩm đang chọn -->
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <div>
                         <h2 id="detailHeaderTitle" style="font-size: 20px; font-weight: 800; color: var(--brand-ink); margin: 0;">
@@ -393,7 +397,6 @@
                 <div class="row g-4">
                     <!-- CỘT GIỮA: FORM THÔNG TIN & GIÁ SIZE -->
                     <div class="col-lg-8">
-                        <!-- Card 1: Thông tin cơ bản -->
                         <div class="pos-card">
                             <div class="row g-3">
                                 <div class="col-md-7">
@@ -440,7 +443,7 @@
                             </div>
                         </div>
 
-                        <!-- Card 2: Giá bán theo Size (Tương ứng mục Quản lý biến thể/giá) -->
+                        <!-- Card 2: Giá bán theo Size -->
                         <div class="pos-card">
                             <div class="d-flex justify-content-between align-items-center mb-3">
                                 <div class="fw-bold text-dark" style="font-size: 14px;">
@@ -477,7 +480,6 @@
 
                     <!-- CỘT PHẢI: HÌNH ẢNH, TOPPING & THAO TÁC NHANH -->
                     <div class="col-lg-4">
-                        <!-- Card Hình ảnh -->
                         <div class="pos-card text-center">
                             <div class="pos-label text-start">Hình ảnh đại diện</div>
                             <div style="height: 160px; background: var(--brand-soft); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px dashed var(--brand-border); margin-bottom: 12px;">
@@ -501,7 +503,7 @@
                             </div>
                         </div>
 
-                        <!-- Card Thao tác nhanh (Giống cột phải dưới ảnh) -->
+                        <!-- Card Thao tác nhanh -->
                         <div class="pos-card p-0 overflow-hidden">
                             <a id="linkViewFullDetails" href="@Url.Action("Details", "Product", new { id = initId })" class="pos-action-item text-decoration-none">
                                 <i class="bi bi-eye text-primary"></i> Xem trang chi tiết & Đánh giá
@@ -524,7 +526,7 @@
     </div>
 
     <!-- =========================================================
-         3. STICKY FOOTER (HỦY BỎ / HOÀN TẤT)
+         3. STICKY FOOTER
          ========================================================= -->
     @if (firstProduct != null)
     {
@@ -544,7 +546,7 @@
 </div>
 
 <!-- =============================================================
-     MODAL THÊM SẢN PHẨM MỚI (GIỮ NGUYÊN TỪ TRANG INDEX CŨ)
+     MODAL THÊM SẢN PHẨM MỚI
      ============================================================= -->
 <div class="modal fade product-page-modal" id="addProductModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -588,32 +590,86 @@
                             <label class="modal-label">Mô tả sản phẩm</label>
                             <textarea id="newProductDescription" class="form-control" rows="2"></textarea>
                         </div>
+
+                        <!-- CHỌN ẢNH TỪ ASSETS -->
                         <div class="col-12">
-                            <label for="newProductImage" class="modal-label">Ảnh sản phẩm</label>
-                            <div class="d-flex align-items-start gap-3">
-                                <div class="pos-item-thumb" style="width:72px; height:72px;">
-                                    <img id="newProductImagePreview" src="@Url.Content("~/Assets/default.jpg")" alt="Xem trước ảnh sản phẩm" />
+                            <label class="modal-label">Ảnh sản phẩm</label>
+                            <input type="hidden" id="newProductImage" />
+
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="product-image d-flex align-items-center justify-content-center"
+                                     style="width:90px;height:90px;overflow:hidden;flex-shrink:0; background:#eaf3ef; border-radius:10px;">
+                                    <img id="productImagePreview" src="" alt="Ảnh xem trước" style="width:100%;height:100%;object-fit:cover;display:none;" />
+                                    <i id="productImageFallback" class="bi bi-cup-straw" style="font-size:28px;color:#20584f;"></i>
                                 </div>
-                                <div class="flex-grow-1">
-                                    <input type="file" id="newProductImage" class="form-control" accept="image/jpeg,image/png" aria-describedby="newProductImageHelp" />
-                                    <div id="newProductImageHelp" class="form-text">JPG hoặc PNG, tối đa 3 MB. Để trống để dùng ảnh minh họa.</div>
+
+                                <div>
+                                    <button type="button" class="btn btn-outline-success btn-sm" onclick="toggleProductImageGallery()">
+                                        <i class="bi bi-images me-1"></i> Chọn ảnh từ thư mục
+                                    </button>
+                                    <div class="small text-muted mt-1">Chọn ảnh có sẵn trong thư mục Assets.</div>
+                                    <button type="button" class="btn btn-link btn-sm text-danger p-0 mt-1" onclick="clearProductImage()">Bỏ chọn ảnh</button>
+                                </div>
+                            </div>
+
+                            <!-- DANH SÁCH ẢNH POPUP -->
+                            <div id="productImageGallery" class="mt-3 p-3 border rounded shadow-sm" style="display:none; background:#fff;">
+                                <div class="d-flex justify-content-between align-items-center mb-3">
+                                    <strong style="color:#20584f;">Kho ảnh Assets</strong>
+                                    <button type="button" class="btn-close" onclick="toggleProductImageGallery()"></button>
+                                </div>
+
+                                @if (productImages.Any())
+                                {
+                                    <div class="row g-2" style="max-height: 220px; overflow-y: auto;">
+                                        @foreach (var image in productImages)
+                                        {
+                                            <div class="col-4 col-md-3">
+                                                <button type="button" class="border rounded p-1 w-100 bg-white product-image-option" onclick="selectProductImage('@Url.Content("~/Assets/" + image)')">
+                                                    <img src="@Url.Content("~/Assets/" + image)" alt="@image" style="width:100%;height:80px;object-fit:cover;border-radius:6px;" />
+                                                    <div style="font-size:10px;" class="text-truncate mt-1 text-dark">@image</div>
+                                                </button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="text-center py-3 text-muted small">Không tìm thấy ảnh trong thư mục Assets.</div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- GIÁ THEO SIZE -->
+                    <div class="mt-4">
+                        <h6 style="color:#20584f;font-weight:700;"><i class="bi bi-cash-stack me-1"></i> Giá bán theo size</h6>
+                        <div class="row g-2 mt-1">
+                            <div class="col-md-4">
+                                <div class="input-group">
+                                    <input type="number" id="newPriceS" class="form-control" placeholder="Size S" />
+                                    <span class="input-group-text">đ</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="input-group">
+                                    <input type="number" id="newPriceM" class="form-control" placeholder="Size M" />
+                                    <span class="input-group-text">đ</span>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="input-group">
+                                    <input type="number" id="newPriceL" class="form-control" placeholder="Size L" />
+                                    <span class="input-group-text">đ</span>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="mt-3">
-                        <label class="modal-label">Giá bán theo size</label>
-                        <div class="row g-2">
-                            <div class="col-md-4"><input type="number" id="newPriceS" class="form-control" placeholder="Giá Size S" /></div>
-                            <div class="col-md-4"><input type="number" id="newPriceM" class="form-control" placeholder="Giá Size M" /></div>
-                            <div class="col-md-4"><input type="number" id="newPriceL" class="form-control" placeholder="Giá Size L" /></div>
-                        </div>
-                    </div>
-
-                    <div class="mt-3">
-                        <label class="modal-label">Topping đi kèm</label>
-                        <div class="row g-2">
+                    <!-- TOPPING -->
+                    <div class="mt-4">
+                        <h6 style="color:#20584f;font-weight:700;"><i class="bi bi-stars me-1"></i> Topping đi kèm</h6>
+                        <div class="row g-2 mt-1">
                             <div class="col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" value="Trân châu đen" id="newTopping1" /><label class="form-check-label" for="newTopping1">Trân châu đen</label></div></div>
                             <div class="col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" value="Trân châu trắng" id="newTopping2" /><label class="form-check-label" for="newTopping2">Trân châu trắng</label></div></div>
                             <div class="col-md-4"><div class="form-check"><input class="form-check-input" type="checkbox" value="Pudding trứng" id="newTopping3" /><label class="form-check-label" for="newTopping3">Pudding trứng</label></div></div>
@@ -633,12 +689,12 @@
 </div>
 
 <!-- =============================================================
-     JAVASCRIPT ĐIỀU KHIỂN MASTER-DETAIL & AJAX CRUD
+     JAVASCRIPT XỬ LÝ SỰ KIỆN GIAO DIỆN & AJAX
      ============================================================= -->
 <script>
     let currentSelectedElement = document.querySelector(".pos-product-item.active");
 
-    // 1. Khi click chọn 1 sản phẩm bên cột trái -> Đổ dữ liệu sang cột phải
+    // 1. Chọn sản phẩm từ danh sách trái sang phải
     function selectProduct(element) {
         document.querySelectorAll(".pos-product-item").forEach(el => el.classList.remove("active"));
         element.classList.add("active");
@@ -656,21 +712,18 @@
         document.getElementById("editPriceM").value = Number(data.priceM) > 0 ? data.priceM : "";
         document.getElementById("editPriceL").value = Number(data.priceL) > 0 ? data.priceL : "";
 
-        // Cập nhật trạng thái toggle
         setProductStatus(data.status === "Available" ? "Available" : "Unavailable");
 
-        // Cập nhật Topping & Đánh giá
         document.getElementById("detailToppingBadge").innerText = (data.toppingCount || 0) + " loại";
         document.getElementById("detailToppingList").innerText = data.toppings || "Chưa có topping đi kèm";
         document.getElementById("detailReviewCount").innerText = data.reviewCount || 0;
 
-        // Cập nhật đường dẫn trang Details đầy đủ
         const detailUrl = '@Url.Action("Details", "Product")' + '?id=' + encodeURIComponent(data.id);
         document.getElementById("btnFullDetails").href = detailUrl;
         document.getElementById("linkViewFullDetails").href = detailUrl;
     }
 
-    // 2. Nút chuyển trạng thái Đang bán / Ngừng bán
+    // 2. Chuyển trạng thái Đang bán / Ngừng bán
     function setProductStatus(status) {
         document.getElementById("editProductStatus").value = status;
         const btnAvail = document.getElementById("btnStatusAvailable");
@@ -685,14 +738,39 @@
         }
     }
 
-    // 3. Nút Hủy bỏ -> Khôi phục lại dữ liệu ban đầu của sản phẩm đang chọn
+    // 3. Hủy bỏ thay đổi hiện tại
     function resetCurrentForm() {
         if (currentSelectedElement) {
             selectProduct(currentSelectedElement);
         }
     }
 
-    // 4. Lưu cập nhật sản phẩm (Gọi API Edit)
+    // 4. Quản lý gallery chọn ảnh trong Modal thêm mới
+    function toggleProductImageGallery() {
+        var gallery = document.getElementById("productImageGallery");
+        gallery.style.display = (gallery.style.display === "none") ? "block" : "none";
+    }
+
+    function selectProductImage(imagePath) {
+        document.getElementById("newProductImage").value = imagePath;
+        var preview = document.getElementById("productImagePreview");
+        var fallback = document.getElementById("productImageFallback");
+
+        preview.src = imagePath;
+        preview.style.display = "block";
+        fallback.style.display = "none";
+        document.getElementById("productImageGallery").style.display = "none";
+    }
+
+    function clearProductImage() {
+        document.getElementById("newProductImage").value = "";
+        var preview = document.getElementById("productImagePreview");
+        preview.src = "";
+        preview.style.display = "none";
+        document.getElementById("productImageFallback").style.display = "block";
+    }
+
+    // 5. Lưu cập nhật sản phẩm (Edit)
     async function saveProductEdit() {
         var productId = document.getElementById("editProductId").value.trim();
         var productName = document.getElementById("editProductName").value.trim();
@@ -739,7 +817,7 @@
         }
     }
 
-    // 5. Xóa sản phẩm đang chọn (Gọi API Delete)
+    // 6. Xóa sản phẩm
     async function deleteCurrentProduct() {
         var id = document.getElementById("editProductId").value.trim();
         var name = document.getElementById("editProductName").value.trim();
@@ -793,6 +871,7 @@
         var category = document.getElementById("newProductCategory").value;
         var status = document.getElementById("newProductStatus").value;
         var description = document.getElementById("newProductDescription").value.trim();
+        var imageUrl = document.getElementById("newProductImage").value;
 
         var priceS = document.getElementById("newPriceS").value.trim();
         var priceM = document.getElementById("newPriceM").value.trim();
@@ -823,10 +902,15 @@
         formData.append("category_name", category);
         formData.append("status", status);
         formData.append("description", description);
+        formData.append("image_url", imageUrl);
+
         if (priceS !== "") formData.append("priceS", priceS);
         if (priceM !== "") formData.append("priceM", priceM);
         if (priceL !== "") formData.append("priceL", priceL);
-        if (selectedToppings.length > 0) formData.append("toppings", selectedToppings.join(","));
+
+        if (selectedToppings.length > 0) {
+            formData.append("toppings", selectedToppings.join(","));
+        }
 
         try {
             let response = await fetch('@Url.Action("Create", "Product")', {
@@ -838,6 +922,12 @@
             let result = await response.json();
             if (result.success) {
                 alert("Thêm sản phẩm thành công!");
+                var modalElement = document.getElementById("addProductModal");
+                var modal = bootstrap.Modal.getInstance(modalElement);
+                if (modal) modal.hide();
+
+                document.getElementById("addProductForm").reset();
+                clearProductImage();
                 window.location.reload();
             } else {
                 alert(result.message || "Có lỗi xảy ra.");
