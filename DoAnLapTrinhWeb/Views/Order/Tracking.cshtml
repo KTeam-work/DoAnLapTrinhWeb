@@ -71,7 +71,7 @@
                 <div class="tracking-card">
                     <div class="d-flex justify-content-between align-items-start mb-3">
                         <h6 class="fw-bold mb-2" style="color: var(--lumitea-primary);">Thông tin đơn hàng</h6>
-                        <a href="~/Order/Details?id=@orderId" class="btn btn-sm btn-outline-secondary fw-bold rounded-3">
+                        <a href="@Url.Action("Details", "Order", new { id = orderId.Trim(), fromTracking = true })" class="btn btn-sm btn-outline-secondary fw-bold rounded-3">
                             Xem biên lai chi tiết
                         </a>
                     </div>

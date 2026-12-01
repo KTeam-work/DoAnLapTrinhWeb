@@ -1,4 +1,4 @@
-﻿.status-badge {
+.status-badge {
     padding: 6px 12px;
     border-radius: 20px;
     font-size: 0.85rem;
@@ -36,78 +36,75 @@
     color: #721c24;
 }
 
-.action-btn {
-    transition: transform .25s, box-shadow .25s, background-color .25s, color .25s;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    width: auto !important;
-    min-width: fit-content !important;
-    height: 36px !important;
-    gap: 6px !important;
-    padding: 6px 14px !important;
-    white-space: nowrap !important;
-    border-radius: 8px !important;
-    font-size: 0.85rem !important;
+.order-actions {
+    display: grid;
+    grid-template-columns: 7rem 2rem;
+    align-items: center;
+    gap: .4rem;
+    width: max-content;
+    margin-inline: auto;
 }
 
-    .action-btn:hover {
-        transform: translateY(-2px) scale(1.03);
-        box-shadow: 0 4px 10px rgba(0,0,0,0.15);
-    }
+.order-primary-btn {
+    --bs-btn-color: var(--brand-wine);
+    --bs-btn-bg: var(--brand-soft);
+    --bs-btn-border-color: var(--brand-border);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--brand-wine);
+    --bs-btn-hover-border-color: var(--brand-wine);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--brand-wine);
+    --bs-btn-active-border-color: var(--brand-wine);
+    --bs-btn-disabled-color: var(--brand-wine);
+    --bs-btn-disabled-bg: var(--brand-soft);
+    --bs-btn-disabled-border-color: var(--brand-border);
+    grid-column: 1;
+    padding-inline: .4rem;
+    font-weight: 600;
+}
 
-    /* Ép màu rõ ràng cho từng loại nút để không bị styleProduct_index.css làm tàng hình chữ */
-    .action-btn.btn-warning {
-        background-color: #fff8e6 !important;
-        border: 1.5px solid #ffc107 !important;
-        color: #212529 !important;
-    }
+.order-more {
+    grid-column: 2;
+}
 
-        .action-btn.btn-warning:hover {
-            background-color: #ffc107 !important;
-            color: #000000 !important;
-        }
+.order-more-btn {
+    --bs-btn-color: var(--brand-ink);
+    --bs-btn-border-color: var(--brand-border);
+    --bs-btn-hover-color: var(--brand-wine);
+    --bs-btn-hover-bg: var(--brand-soft);
+    --bs-btn-hover-border-color: var(--brand-border);
+    --bs-btn-active-color: var(--brand-wine);
+    --bs-btn-active-bg: var(--brand-soft);
+    --bs-btn-active-border-color: var(--brand-border);
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    padding: 0;
+    font-size: 1rem;
+}
 
-    .action-btn.btn-primary {
-        background-color: #eef5ff !important;
-        border: 1.5px solid #0d6efd !important;
-        color: #0d6efd !important;
-    }
+.order-primary-btn,
+.order-more-btn {
+    height: 2rem;
+}
 
-        .action-btn.btn-primary:hover {
-            background-color: #0d6efd !important;
-            color: #ffffff !important;
-        }
+.order-primary-btn:focus-visible,
+.order-more-btn:focus-visible {
+    outline: 2px solid var(--brand-wine);
+    outline-offset: 2px;
+}
 
-    .action-btn.btn-info {
-        background-color: #ebfbff !important;
-        border: 1.5px solid #0dcaf0 !important;
-        color: #055160 !important;
-    }
+.order-payment-note,
+.order-action-error {
+    white-space: normal;
+}
 
-        .action-btn.btn-info:hover {
-            background-color: #0dcaf0 !important;
-            color: #000000 !important;
-        }
+.order-payment-note {
+    max-width: 12rem;
+    margin-top: .3rem;
+}
 
-    .action-btn.btn-success {
-        background-color: #eafaf1 !important;
-        border: 1.5px solid #198754 !important;
-        color: #198754 !important;
-    }
-
-        .action-btn.btn-success:hover {
-            background-color: #198754 !important;
-            color: #ffffff !important;
-        }
-
-    .action-btn.btn-dark {
-        background-color: #f8f9fa !important;
-        border: 1.5px solid #212529 !important;
-        color: #212529 !important;
-    }
-
-        .action-btn.btn-dark:hover {
-            background-color: #212529 !important;
-            color: #ffffff !important;
-        }
+.order-action-error {
+    max-width: 12rem;
+    margin-inline: auto;
+}

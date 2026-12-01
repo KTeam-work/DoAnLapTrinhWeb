@@ -16,9 +16,10 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             DateTime today = DateTime.Today;
             DateTime yesterday = today.AddDays(-1);
+            var submittedOrders = Services.OrderRules.SubmittedOrders(db.Orders);
 
             // 1. KPI THỐNG KÊ DOANH THU & ĐƠN HÀNG HÔM NAY
-            var ordersToday = db.Orders
+            var ordersToday = submittedOrders
                 .Where(o => DbFunctions.TruncateTime(o.created_at) == today)
                 .ToList();
 
@@ -84,7 +85,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 .ToList();
 
             // 5. DANH SÁCH 5 ĐƠN HÀNG GẦN NHẤT
-            var recentOrders = db.Orders
+            var recentOrders = submittedOrders
                 .Include(o => o.Customer)
                 .OrderByDescending(o => o.created_at)
                 .Take(5)

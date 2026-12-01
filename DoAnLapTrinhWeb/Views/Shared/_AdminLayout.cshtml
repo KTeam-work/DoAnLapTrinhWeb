@@ -93,19 +93,24 @@
                     </div>
                 }
 
-                <div class="dropdown">
-                    <button type="button" class="workspace-link dropdown-toggle @(controller == "Order" && (!isStaff || !isPos) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-receipt" aria-hidden="true"></i> Đơn hàng
-                    </button>
-                    <ul class="dropdown-menu">
-                        @if (!isStaff)
-                        {
+                @if (isStaff)
+                {
+                    <a class="workspace-link" href="@Url.Action("Index", "Order")" aria-current="@(controller == "Order" && !isPos ? "page" : null)">
+                        <i class="bi bi-receipt" aria-hidden="true"></i> Tất cả đơn hàng
+                    </a>
+                }
+                else
+                {
+                    <div class="dropdown">
+                        <button type="button" class="workspace-link dropdown-toggle @(controller == "Order" ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-receipt" aria-hidden="true"></i> Đơn hàng
+                        </button>
+                        <ul class="dropdown-menu">
                             <li>@NavItem("Bán tại quầy", "Order", "POS", controller, action)</li>
-                        }
-                        <li>@NavItem("Tất cả đơn hàng", "Order", "Index", Request.QueryString["status"] == "Pending" ? null : controller, action)</li>
-                        <li><a class="dropdown-item" href="@Url.Action("Index", "Order", new { status = "Pending" })" aria-current="@(controller == "Order" && action == "Index" && Request.QueryString["status"] == "Pending" ? "page" : null)">Đơn cần xử lý</a></li>
-                    </ul>
-                </div>
+                            <li>@NavItem("Tất cả đơn hàng", "Order", "Index", controller, action)</li>
+                        </ul>
+                    </div>
+                }
 
                 <div class="dropdown">
                     <button type="button" class="workspace-link dropdown-toggle @(new[] { "Inventory", "Ingredient", "Recipe" }.Contains(controller) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">

@@ -221,8 +221,12 @@
         align-items: center;
         justify-content: space-between;
     }
-    .pos-filters .input-group { width: min(100%, 240px); }
-    .pos-filters .form-select { width: auto; max-width: 100%; }
+    .pos-filters {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)) auto;
+        align-items: center;
+        width: min(100%, 40rem);
+    }
 
     @@media (max-width: 767.98px) {
         .pos-main { flex-direction: column; overflow: visible; }
@@ -231,6 +235,11 @@
         .pos-content { height: auto; padding: 16px; }
         .pos-footer { height: auto; min-height: 60px; padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
         .pos-footer > div { flex-wrap: wrap; }
+    }
+
+    @@media (max-width: 575.98px) {
+        .pos-filters { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+        .pos-filters .input-group { grid-column: 1 / -1; }
     }
 </style>
 
@@ -248,7 +257,7 @@
             </div>
 
             <!-- Form Lọc nhanh trên thanh Topbar -->
-            <form method="get" action="@Url.Action("Index", "Product")" class="pos-filters d-flex align-items-center flex-wrap gap-2">
+            <form method="get" action="@Url.Action("Index", "Product")" class="pos-filters gap-2">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text bg-light border-end-0"><i class="bi bi-search"></i></span>
                     <input type="text" name="keyword" value="@ViewBag.Keyword" class="form-control bg-light border-start-0" placeholder="Tìm tên hoặc mã SP..." aria-label="Tìm theo tên hoặc mã sản phẩm" />
@@ -269,7 +278,7 @@
                     <option value="Ngừng bán" @((string)ViewBag.Status == "Ngừng bán" ? "selected" : "")>Ngừng bán</option>
                 </select>
 
-                <a href="@Url.Action("Index", "Product")" class="btn btn-sm btn-outline-secondary" title="Đặt lại bộ lọc">
+                <a href="@Url.Action("Index", "Product")" class="btn btn-sm btn-outline-secondary" title="Đặt lại bộ lọc" aria-label="Đặt lại bộ lọc">
                     <i class="bi bi-arrow-counterclockwise"></i>
                 </a>
             </form>

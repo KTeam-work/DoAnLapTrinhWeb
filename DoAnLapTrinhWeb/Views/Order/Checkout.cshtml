@@ -125,7 +125,7 @@
                                 </div>
                             </label>
 
-                            <!-- THÊM LỰA CHỌN VNPAY Ở ĐÂY -->
+                            <!-- VNPay -->
                             <label class="w-100 m-0 position-relative">
                                 <input type="radio" name="PaymentMethod" class="form-check-input" value="VNPay">
                                 <div class="method-card d-flex align-items-center gap-3">
@@ -133,19 +133,6 @@
                                     <div>
                                         <div class="fw-bold text-dark">Cổng thanh toán VNPay</div>
                                         <div class="small text-muted">Thẻ ATM nội địa, QR Pay, Visa/Mastercard</div>
-                                    </div>
-                                    <i class="fa-solid fa-circle-check position-absolute top-50 end-0 translate-middle-y me-3 check-icon fs-5"></i>
-                                </div>
-                            </label>
-
-                            <!-- Chuyển khoản VietQR cũ -->
-                            <label class="w-100 m-0 position-relative">
-                                <input type="radio" name="PaymentMethod" class="form-check-input" value="Banking" disabled="@(ViewBag.BankTransferConfigured != true ? "disabled" : null)">
-                                <div class="method-card d-flex align-items-center gap-3">
-                                    <i class="fa-solid fa-building-columns fs-4 text-primary"></i>
-                                    <div>
-                                        <div class="fw-bold text-dark">Chuyển khoản ngân hàng</div>
-                                        <div class="small text-muted">@(ViewBag.BankTransferConfigured == true ? "Chờ cửa hàng đối soát giao dịch" : "Tạm thời chưa khả dụng")</div>
                                     </div>
                                     <i class="fa-solid fa-circle-check position-absolute top-50 end-0 translate-middle-y me-3 check-icon fs-5"></i>
                                 </div>

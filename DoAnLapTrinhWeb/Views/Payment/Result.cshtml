@@ -54,6 +54,7 @@
             @if (status == "Failed" && isVnPay)
             {
                 <a class="btn btn-sub d-block" href="@Url.Action("CreatePaymentUrl", "Payment", new { orderId })">Thử lại bằng VNPay</a>
+                <a class="btn btn-sub d-block" href="@Url.Action("Checkout", "Order")">Chọn phương thức thanh toán khác</a>
             }
             <a class="btn btn-main d-block" href="@Url.Action("Tracking", "Order", new { id = orderId })">Theo dõi đơn hàng</a>
         </div>

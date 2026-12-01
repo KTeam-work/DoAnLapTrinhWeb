@@ -15,70 +15,10 @@
     var toppings = ViewBag.Toppings as List<DoAnLapTrinhWeb.Models.Topping>;
 }
 
-<style>
-    .pos-container {
-        min-height: calc(100vh - var(--workspace-nav-height));
-    }
-
-    @@media (min-width: 768px) {
-        .pos-container { height: max(32rem, calc(100vh - var(--workspace-nav-height))); }
-        .pos-container .product-list,
-        .pos-container .cart-section { height: 100%; }
-    }
-
-    .product-list {
-        overflow-y: auto;
-        background-color: var(--brand-canvas);
-        padding: 15px;
-    }
-
-    .cart-section {
-        display: flex;
-        flex-direction: column;
-        background: #fff;
-        border-left: 1px solid var(--brand-border);
-    }
-
-    .cart-items {
-        flex-grow: 1;
-        overflow-y: auto;
-        padding: 15px;
-    }
-
-    .cart-summary {
-        padding: 15px;
-        background: var(--brand-canvas);
-        border-top: 1px solid var(--brand-border);
-    }
-
-    .product-card {
-        cursor: pointer;
-        transition: 0.2s;
-        border: 1px solid var(--brand-border);
-    }
-
-        .product-card:hover {
-            transform: translateY(-3px);
-            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-            border-color: var(--brand-accent-text);
-        }
-
-    .cart-item-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px dashed #ccc;
-        padding: 10px 0;
-    }
-
-    .btn-checkout {
-        font-size: 1.2rem;
-        font-weight: bold;
-        padding: 12px;
-    }
-</style>
+<link rel="stylesheet" href="~/Css/StyleOrderPOS.css" />
 
 <div class="container-fluid p-0 pos-container">
+    @Html.AntiForgeryToken()
     <div class="row g-0 h-100">
 
         <!-- BÊN TRÁI: DANH SÁCH SẢN PHẨM -->
@@ -93,7 +33,7 @@
                             <div class="card h-100 product-card" onclick="openProductModal('@p.product_id.Trim()', '@HttpUtility.JavaScriptStringEncode(p.name)', @p.base_price)">
                                 <div class="card-body text-center p-3">
                                     <div class="fw-bold mb-1 text-dark" style="font-size: 0.95rem;">@p.name</div>
-                                    <div class="text-success fw-semibold">@p.base_price.ToString("N0") đ</div>
+                                    <div class="pos-accent fw-semibold">@p.base_price.ToString("N0") đ</div>
                                 </div>
                             </div>
                         </div>
@@ -104,7 +44,7 @@
 
         <!-- BÊN PHẢI: GIỎ HÀNG & TÍNH TIỀN -->
         <div class="col-md-5 col-lg-4 cart-section">
-            <div class="p-3 border-bottom bg-light">
+            <div class="p-3 border-bottom pos-panel">
                 <div class="row g-2 mb-2">
                     <div class="col-12 position-relative">
                         <input type="text" id="posPhone" class="form-control form-control-sm" placeholder="SĐT Khách (Tra cứu & Tích điểm)" maxlength="10">
@@ -112,19 +52,19 @@
 
                         <!-- KHUNG HIỂN THỊ ĐIỂM -->
                         <div id="loyaltySection" class="mt-2 p-2 border rounded bg-white shadow-sm" style="display: none;">
-                            <div class="small fw-bold text-success mb-1" id="loyaltyCusName">Khách: ...</div>
-                            <div class="small text-muted mb-2">Đang có: <strong id="loyaltyCusPoints" class="text-primary">0</strong> điểm</div>
+                            <div class="small fw-bold pos-accent mb-1" id="loyaltyCusName">Khách: ...</div>
+                            <div class="small text-muted mb-2">Đang có: <strong id="loyaltyCusPoints" class="pos-accent">0</strong> điểm</div>
                             <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-light" style="font-size: 0.75rem;">Dùng</span>
-                                <input type="number" id="posUsePoints" class="form-control" placeholder="0" min="0">
-                                <span class="input-group-text bg-light" style="font-size: 0.75rem;">điểm</span>
+                                <label class="input-group-text pos-field-addon" for="posUsePoints">Dùng điểm</label>
+                                <input type="text" id="posUsePoints" class="form-control" placeholder="0" inputmode="numeric"
+                                       pattern="[0-9]*" aria-describedby="pointError">
                             </div>
-                            <div id="pointError" class="text-danger small fw-bold mt-1" style="display: none;"></div>
+                            <div id="pointError" class="text-danger small fw-bold mt-1" role="status" style="display: none;"></div>
                         </div>
                     </div>
                 </div>
                 <div class="input-group input-group-sm">
-                    <span class="input-group-text bg-warning text-dark"><i class="bi bi-broadcast"></i></span>
+                    <span class="input-group-text pos-field-addon"><i class="bi bi-broadcast" aria-hidden="true"></i></span>
                     <input type="number" id="posPager" class="form-control" placeholder="Số thẻ rung (Tùy chọn)" min="1" max="50">
                 </div>
             </div>
@@ -140,13 +80,14 @@
             <div class="cart-summary">
                 <div class="d-flex justify-content-between mb-2">
                     <span class="fw-bold">Tổng thanh toán:</span>
-                    <span class="fw-bold fs-5 text-danger" id="posTotalAmount">0 đ</span>
+                    <span class="fw-bold fs-5 pos-accent" id="posTotalAmount">0 đ</span>
                 </div>
                 <select id="posPaymentMethod" class="form-select mb-3">
                     <option value="Cash">Tiền mặt</option>
                     <option value="Banking">Chuyển khoản / Quẹt thẻ</option>
                 </select>
-                <button class="btn btn-brand w-100 btn-checkout" onclick="checkoutPOS()">THANH TOÁN</button>
+                <button type="button" class="btn btn-brand w-100 btn-checkout" id="posCheckoutButton"
+                        aria-describedby="pointError" onclick="checkoutPOS()">Thanh toán</button>
             </div>
         </div>
     </div>
@@ -155,19 +96,19 @@
 <!-- ==========================================
      POPUP MODAL CHỌN SIZE, TOPPING & GHI CHÚ
 =========================================== -->
-<div class="modal fade" id="productModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade pos-product-modal" id="productModal" tabindex="-1" aria-labelledby="modalProductName" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header bg-success text-white">
+            <div class="modal-header pos-product-header text-white">
                 <h5 class="modal-title fw-bold" id="modalProductName">Tên Món</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
             <div class="modal-body">
                 <input type="hidden" id="modalProductId">
                 <input type="hidden" id="modalBasePrice">
                 <input type="hidden" id="modalFinalPrice">
 
-                <h6 class="fw-bold text-success mt-2 border-bottom pb-1">Kích cỡ (Size)</h6>
+                <h6 class="fw-bold pos-accent mt-2 border-bottom pb-1">Kích cỡ (Size)</h6>
                 <div class="row g-2 mb-3" id="sizeOptionsContainer">
                     @if (sizes != null && sizes.Any())
                     {
@@ -176,7 +117,7 @@
                             <div class="col-4 size-option-item" data-product-id="@s.product_id.Trim()">
                                 <input type="radio" class="btn-check size-radio" name="sizeOptions" id="size_@s.size_id.Trim()"
                                        value="@s.size_id.Trim()" data-price="@s.price_add" data-name="@s.size_name" onchange="calculateModalPrice()">
-                                <label class="btn btn-outline-success w-100 p-1" for="size_@s.size_id.Trim()">
+                                <label class="btn btn-pos-outline w-100 p-1" for="size_@s.size_id.Trim()">
                                     <span class="d-block fw-bold">@s.size_name</span>
                                     <span class="small">+@s.price_add.ToString("N0")</span>
                                 </label>
@@ -185,7 +126,7 @@
                     }
                 </div>
 
-                <h6 class="fw-bold text-success mt-2 border-bottom pb-1">Topping (Thêm hạt)</h6>
+                <h6 class="fw-bold pos-accent mt-2 border-bottom pb-1">Topping (Thêm hạt)</h6>
                 <div class="row g-2 mb-3" style="max-height: 150px; overflow-y: auto;">
                     @if (toppings != null && toppings.Any())
                     {
@@ -204,20 +145,28 @@
                     }
                 </div>
 
-                <h6 class="fw-bold text-success mt-2 border-bottom pb-1">Ghi chú món</h6>
+                <h6 class="fw-bold pos-accent mt-2 border-bottom pb-1">Ghi chú món</h6>
                 <input type="text" id="modalItemNote" class="form-control form-control-sm" placeholder="VD: Ít đá, 50% đường, để đá riêng...">
 
             </div>
             <div class="modal-footer d-flex justify-content-between">
-                <div class="fw-bold fs-5 text-danger" id="modalDisplayPrice">0 đ</div>
-                <button type="button" class="btn btn-success fw-bold px-4" onclick="confirmAddToCart()">THÊM VÀO GIỎ</button>
+                <div class="fw-bold fs-5 pos-accent" id="modalDisplayPrice">0 đ</div>
+                <button type="button" class="btn btn-brand fw-bold px-4" onclick="confirmAddToCart()">Thêm vào giỏ</button>
             </div>
         </div>
     </div>
 </div>
 
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<dialog class="pos-message" id="posMessage" aria-labelledby="posMessageTitle" aria-describedby="posMessageText">
+    <form method="dialog" class="text-center">
+        <i class="bi fs-2" id="posMessageIcon" aria-hidden="true"></i>
+        <h2 class="h5 fw-bold mt-2" id="posMessageTitle"></h2>
+        <p class="text-muted mb-4" id="posMessageText"></p>
+        <button class="btn btn-brand px-4" autofocus>Đóng</button>
+    </form>
+</dialog>
+
+<script src="~/Scripts/jquery-3.7.0.min.js"></script>
 <script>
     let posCart = [];
     const EMPTY_CART_HTML = `
@@ -225,6 +174,37 @@
             <i class="bi bi-cart-x fs-1"></i><br>Chưa chọn món nào
         </div>`;
     let maxCusPoints = 0;
+    let checkoutInProgress = false;
+
+    function showPosMessage(title, message, success = false) {
+        const dialog = document.getElementById('posMessage');
+        $('#posMessageTitle').text(title);
+        $('#posMessageText').text(message);
+        $('#posMessageIcon').attr('class', success ? 'bi bi-check-circle-fill fs-2 pos-accent' : 'bi bi-exclamation-circle fs-2 pos-accent');
+        if (!dialog.open) dialog.showModal();
+    }
+
+    function validatePoints(subtotal) {
+        const input = $('#posUsePoints');
+        const raw = input.val();
+        const points = Number(raw);
+        let error = '';
+
+        if (points < 0) {
+            error = 'Số điểm áp dụng không được nhỏ hơn 0.';
+        } else if (raw !== '' && (!/^\d+$/.test(raw) || !Number.isSafeInteger(points))) {
+            error = 'Số điểm phải là số nguyên từ 0 trở lên.';
+        } else if (points > maxCusPoints) {
+            error = 'Số điểm vượt quá điểm hiện có của khách.';
+        } else if (points * 1000 > subtotal) {
+            error = 'Số điểm giảm giá vượt quá giá trị đơn hàng.';
+        }
+
+        input.toggleClass('is-invalid', Boolean(error)).attr('aria-invalid', Boolean(error));
+        $('#pointError').text(error).toggle(Boolean(error));
+        $('#posCheckoutButton').prop('disabled', checkoutInProgress || Boolean(error));
+        return error ? null : points;
+    }
 
     // 1. Mở Modal và lọc đúng Size của sản phẩm được chọn
     function openProductModal(id, name, basePrice) {
@@ -271,7 +251,7 @@
 
         let selectedSize = $('.size-radio:checked');
         if (selectedSize.length === 0) {
-            alert("Sản phẩm này chưa có Size khả dụng!");
+            showPosMessage('Không thể thêm món', 'Sản phẩm này chưa có kích cỡ khả dụng.');
             return;
         }
 
@@ -342,20 +322,22 @@
             posCart.forEach((item, index) => {
                 total += item.TotalPrice;
                 let toppingStr = item.ToppingNames.length > 0 ? " + " + item.ToppingNames.join(', ') : "";
-                let noteHtml = item.Note ? `<div class="small text-danger fst-italic">Ghi chú: ${item.Note}</div>` : "";
+                let safeName = $('<span>').text(item.ProductName).html();
+                let safeOptions = $('<span>').text(item.SizeName + toppingStr).html();
+                let noteHtml = item.Note ? `<div class="small text-muted fst-italic">Ghi chú: ${$('<span>').text(item.Note).html()}</div>` : "";
 
                 html += `
                     <div class="cart-item-row">
                         <div style="width: 65%;">
-                            <div class="fw-bold" style="font-size: 0.9rem;">${item.ProductName}</div>
-                            <div class="small text-muted">Size: ${item.SizeName}${toppingStr}</div>
+                            <div class="fw-bold" style="font-size: 0.9rem;">${safeName}</div>
+                            <div class="small text-muted">Size: ${safeOptions}</div>
                             ${noteHtml}
-                            <div class="text-success fw-semibold small mt-1">${item.UnitPrice.toLocaleString()} đ</div>
+                            <div class="pos-accent fw-semibold small mt-1">${item.UnitPrice.toLocaleString()} đ</div>
                         </div>
                         <div class="d-flex align-items-center">
                             <button class="btn btn-sm btn-outline-secondary px-2 py-0" onclick="updateQty(${index}, -1)">-</button>
                             <span class="mx-2 fw-bold">${item.Quantity}</span>
-                            <button class="btn btn-sm btn-outline-success px-2 py-0" onclick="updateQty(${index}, 1)">+</button>
+                            <button class="btn btn-sm btn-pos-outline px-2 py-0" onclick="updateQty(${index}, 1)">+</button>
                             <button class="btn btn-sm btn-outline-danger px-2 py-0 ms-2" title="Xóa món" onclick="removeItem(${index})"><i class="bi bi-trash"></i></button>
                         </div>
                     </div>`;
@@ -363,13 +345,8 @@
         }
         $('#cartContainer').html(html || EMPTY_CART_HTML);
 
-        // Lấy số điểm hiện tại đang nhập trong ô Input
-        let currentPointsToUse = parseInt($('#posUsePoints').val()) || 0;
-
-        // TÍNH LẠI TỔNG TIỀN TRÊN GIAO DIỆN CÓ TRỪ ĐIỂM
-        let discount = currentPointsToUse * 1000;
-        let finalTotal = total - discount;
-        if (finalTotal < 0) finalTotal = 0;
+        const discount = (validatePoints(total) ?? 0) * 1000;
+        const finalTotal = total - discount;
 
         $('#posTotalAmount').html(`
             ${discount > 0 ? `<del class="text-muted fs-6 d-block">${total.toLocaleString()} đ</del>` : ''}
@@ -379,12 +356,14 @@
 
     // 6. Gửi dữ liệu thanh toán
     function checkoutPOS() {
+        const checkoutButton = $('#posCheckoutButton');
+        if (checkoutInProgress) return;
         $('#phoneError').hide().text('');
         let phone = ($('#posPhone').val() || "").trim();
         let isValid = true;
 
         if (posCart.length === 0) {
-            alert("Vui lòng chọn món trước khi thanh toán!");
+            showPosMessage('Chưa có món trong giỏ', 'Vui lòng chọn món trước khi thanh toán.');
             return;
         }
 
@@ -404,29 +383,39 @@
 
         if (!isValid) return;
 
-        // Lấy chính xác số điểm nhân viên vừa nhập trước khi gửi Ajax
-        let finalPointsToUse = parseInt($('#posUsePoints').val()) || 0;
-        let rawTotalAmount = posCart.reduce((sum, item) => sum + item.TotalPrice, 0);
+        const rawTotalAmount = posCart.reduce((sum, item) => sum + item.TotalPrice, 0);
+        const finalPointsToUse = validatePoints(rawTotalAmount);
+        if (finalPointsToUse === null) {
+            showPosMessage('Số điểm chưa hợp lệ', $('#pointError').text());
+            return;
+        }
+
+        const pager = document.getElementById('posPager');
+        if (!pager.validity.valid) {
+            showPosMessage('Số thẻ rung chưa hợp lệ', 'Số thẻ rung phải là số nguyên từ 1 đến 50.');
+            return;
+        }
 
         let requestData = {
             CustomerPhone: phone,
             CustomerName: "",
-            PagerNumber: $('#posPager').val() ? parseInt($('#posPager').val()) : null,
+            PagerNumber: pager.value ? pager.valueAsNumber : null,
             PaymentMethod: $('#posPaymentMethod').val(),
             TotalAmount: rawTotalAmount, // Vẫn gửi Tổng Gốc, Server (OrderController) sẽ tự trừ tiền giảm giá
             UsedPoints: finalPointsToUse, // Đẩy số điểm dùng lên Controller
             CartItems: posCart
         };
 
+        checkoutInProgress = true;
+        checkoutButton.prop('disabled', true);
         $.ajax({
             url: '@Url.Action("CreatePosOrder", "Order")',
             type: 'POST',
             contentType: 'application/json',
+            headers: { 'X-RequestVerificationToken': $('.pos-container input[name="__RequestVerificationToken"]').val() },
             data: JSON.stringify(requestData),
             success: function (res) {
                 if (res.success) {
-                    alert(res.message + "\nMã Hóa Đơn: " + res.orderId);
-
                     // Reset sạch sẽ giao diện sau khi thanh toán
                     posCart = [];
                     $('#posPhone, #posPager, #posUsePoints').val('');
@@ -434,17 +423,21 @@
                     $('#pointError, #phoneError').hide().text('');
                     $('#posPaymentMethod').val('Cash');
                     maxCusPoints = 0;
-                    renderCart();
+                    showPosMessage('Thanh toán thành công', 'Mã hóa đơn ' + res.orderId, true);
                 } else {
                     if (res.message && res.message.includes("chưa đăng ký")) {
                         $('#phoneError').text(res.message).show();
                     } else {
-                        alert("LỖI TỪ SERVER: " + res.message);
+                        showPosMessage('Không thể thanh toán', res.message || 'Vui lòng kiểm tra lại đơn hàng.');
                     }
                 }
             },
             error: function () {
-                alert("Mất kết nối với máy chủ!");
+                showPosMessage('Không thể thanh toán', 'Không thể kết nối máy chủ. Vui lòng kiểm tra lại kết nối.');
+            },
+            complete: function () {
+                checkoutInProgress = false;
+                renderCart();
             }
         });
     }
@@ -452,44 +445,32 @@
     $(document).ready(function () {
         // Tự động tìm khách khi gõ đủ 10 số
         $('#posPhone').on('input', function () {
-            let p = $(this).val().trim();
-            if (p.length === 10) {
+            const phone = $(this).val().trim();
+            maxCusPoints = 0;
+            $('#loyaltySection').hide();
+            $('#posUsePoints').val('');
+            renderCart();
+
+            if (/^0\d{9}$/.test(phone)) {
                 $.ajax({
-                    url: '/Order/GetCustomerInfo?phone=' + p,
+                    url: '@Url.Action("GetCustomerInfo", "Order")',
                     type: 'GET',
+                    data: { phone },
                     success: function (res) {
-                        if (res.success) {
+                        if ($('#posPhone').val().trim() === phone && res.success) {
                             maxCusPoints = res.points;
                             $('#loyaltyCusName').text('Khách: ' + res.name);
                             $('#loyaltyCusPoints').text(res.points);
-                            $('#loyaltySection').slideDown();
-                        } else {
-                            $('#loyaltySection').slideUp();
-                            maxCusPoints = 0;
-                            $('#posUsePoints').val('');
+                            $('#loyaltySection').show();
+                            renderCart();
                         }
-                        renderCart();
                     }
                 });
-            } else {
-                $('#loyaltySection').slideUp();
-                maxCusPoints = 0;
-                $('#posUsePoints').val('');
-                renderCart();
             }
         });
 
         // Bắt lỗi khi nhập điểm muốn đổi
-        $('#posUsePoints').on('input', function () {
-            let val = parseInt($(this).val()) || 0;
-
-            if (val > maxCusPoints) {
-                $('#pointError').text('Không đủ điểm!').show();
-            } else {
-                $('#pointError').hide();
-            }
-            // Gọi lại renderCart() để cập nhật giá tiền gạch ngang tức thì trên UI
-            renderCart();
-        });
+        $('#posUsePoints').on('input change', renderCart);
+        renderCart();
     });
 </script>

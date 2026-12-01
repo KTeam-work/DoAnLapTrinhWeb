@@ -17,7 +17,7 @@
 
     int totalUnread = ViewBag.TotalUnread ?? 0;
     string currentFilter = ViewBag.CurrentFilter ?? "all";
-    bool isAdminOrStaff = (role == "R01" || role == "R02");
+    var links = ViewBag.Links as IDictionary<int, string>;
 }
 
 <style>
@@ -260,23 +260,7 @@
                 foreach (var item in Model)
                 {
                     bool isUnread = (item.ReadAt == null);
-                    string type = (item.Type ?? "System").ToLower();
-                    string link = "#";
-
-                    if (type == "order" || type == "order_status")
-                    {
-                        link = string.IsNullOrWhiteSpace(item.ReferenceId)
-                            ? Url.Action(isAdminOrStaff ? "Index" : "History", "Order")
-                            : Url.Action(isAdminOrStaff ? "Details" : "Tracking", "Order", new { id = item.ReferenceId.Trim() });
-                    }
-                    else if (type == "promotion" || type == "voucher")
-                    {
-                        link = isAdminOrStaff ? Url.Action("Index", "Voucher") : Url.Action("Index", "Menu");
-                    }
-                    else if (type == "inventory")
-                    {
-                        link = Url.Action("Index", "Ingredient");
-                    }
+                    string link = links?[item.Id];
 
                     <div class="notif-full-item @(isUnread ? "unread" : "")" id="notif-row-@item.Id">
                         <div class="notif-full-body">
@@ -296,7 +280,7 @@
                         </div>
 
                         <div class="d-flex flex-column align-items-end gap-2">
-                            @if (link != "#")
+                            @if (!string.IsNullOrEmpty(link))
                             {
                                 <a href="@link" class="notif-action-btn" onclick="markReadQuick(@item.Id)">
                                     Xem chi tiết

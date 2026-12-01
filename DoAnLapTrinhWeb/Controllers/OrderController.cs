@@ -124,17 +124,9 @@ namespace DoAnLapTrinhWeb.Controllers
                 return RedirectToAction("History", "Order");
             }
 
-            // 4. Lấy danh sách đơn hàng từ CSDL
-            var query = db.Orders.Include(o => o.Payments).AsQueryable();
-
-            // 5. Hỗ trợ lọc nhanh từ URL (Ví dụ: Order/Index?status=Pending)
-            if (!string.IsNullOrEmpty(status))
-            {
-                query = query.Where(o => o.status == status);
-            }
-
-            // 6. Sắp xếp đơn đặt mới nhất lên đầu tiên
-            var orders = query.OrderByDescending(o => o.created_at).ToList();
+            ViewBag.InitialStatus = status;
+            var orders = OrderRules.SubmittedOrders(db.Orders).Include(o => o.Payments)
+                .OrderByDescending(o => o.created_at).ToList();
 
             return View(orders);
         }
@@ -156,7 +148,15 @@ namespace DoAnLapTrinhWeb.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
-            // 2. Lấy giỏ hàng từ CartService 
+            var pendingOrderId = cartService.PendingVnPayOrderId;
+            var pendingCheckout = pendingOrderId == null ? null :
+                OrderRules.OwnedOrders(db, RequestAccess.UserId(Session))
+                    .Include(o => o.Payments).SingleOrDefault(o => o.order_id == pendingOrderId);
+            if (pendingCheckout != null && pendingCheckout.status != "Cancelled" &&
+                pendingCheckout.Payments.Any(p => p.payment_method == "VNPay" && p.payment_status == "Paid"))
+                return RedirectToAction("Result", "Payment", new { orderId = pendingOrderId });
+
+            // 2. Lấy giỏ hàng từ CartService
             var cart = cartService.GetCart();
             if (cart == null || cart.Count == 0)
             {
@@ -168,7 +168,6 @@ namespace DoAnLapTrinhWeb.Controllers
             var currentUser = db.Users.FirstOrDefault(u => u.user_id == currentUserId);
 
             ViewBag.Cart = cart;
-            ViewBag.BankTransferConfigured = PaymentController.BankTransferConfigured;
             ViewBag.CustomerName = currentUser?.full_name ?? Session["FullName"]?.ToString();
             ViewBag.CustomerPhone = currentUser?.phone ?? "";
             var viewModel = new CheckoutViewModel
@@ -179,7 +178,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 Phone = currentUser?.phone ?? "",
                 Email = currentUser?.email ?? "",
                 Address = "",
-                LoyaltyPoints = GetCurrentCustomer()?.loyalty_point ?? 0
+                LoyaltyPoints = (GetCurrentCustomer()?.loyalty_point ?? 0) +
+                    (pendingCheckout?.status == "Pending" ? pendingCheckout.redeemed_points.GetValueOrDefault() : 0)
             };
             return View(viewModel);
         }
@@ -232,13 +232,13 @@ namespace DoAnLapTrinhWeb.Controllers
 
             var cart = cartService.GetCart();
             if (cart.Count == 0) return RedirectToAction("Index", "Cart");
+            var pendingOrderId = cartService.PendingVnPayOrderId;
 
             FullName = FullName?.Trim();
             Phone = Phone?.Trim();
             Address = Address?.Trim();
             OrderNote = OrderNote?.Trim();
-            if (!OrderRules.IsDeliveryType(DeliveryType) || !OrderRules.IsOnlinePaymentMethod(PaymentMethod) ||
-                (PaymentMethod == "Banking" && !PaymentController.BankTransferConfigured) ||
+            if (!OrderRules.IsDeliveryType(DeliveryType) || (PaymentMethod != "Cash" && PaymentMethod != "VNPay") ||
                 string.IsNullOrWhiteSpace(FullName) || FullName.Length > 100 || string.IsNullOrWhiteSpace(Phone) ||
                 !Regex.IsMatch(Phone, @"^\+?\d{9,15}$") || (Address?.Length ?? 0) > 255 ||
                 (DeliveryType == "Delivery" && string.IsNullOrWhiteSpace(Address)) || (OrderNote?.Length ?? 0) > 250 ||
@@ -253,6 +253,20 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 try
                 {
+                    if (pendingOrderId != null)
+                    {
+                        var previous = OrderRules.LockOrder(db, pendingOrderId);
+                        if (previous != null && previous.user_id?.Trim() == userId)
+                        {
+                            var previousPayment = db.Payments.FirstOrDefault(p => p.order_id == pendingOrderId &&
+                                p.payment_method == "VNPay");
+                            if (previousPayment?.payment_status == "Paid" && previous.status != "Cancelled")
+                                return RedirectToAction("Result", "Payment", new { orderId = pendingOrderId });
+                            if (previousPayment != null)
+                                OrderRules.CancelUnpaidVnPay(db, previous, previousPayment, userId);
+                        }
+                    }
+
                     var items = cart.Select(item => OrderRules.PriceItem(db, item.ProductId, item.SizeId,
                         item.Toppings?.Select(t => t.ToppingId), item.Quantity, item.Note)).ToList();
                     var subtotal = items.Sum(i => i.TotalPrice);
@@ -300,13 +314,15 @@ namespace DoAnLapTrinhWeb.Controllers
                     return RedirectToAction("Checkout");
                 }
             }
+            if (PaymentMethod == "VNPay" && order.total_amount > 0m)
+            {
+                cartService.TrackVnPayCheckout(order.order_id);
+                return RedirectToAction("CreatePaymentUrl", "Payment", new { orderId = order.order_id });
+            }
+
             cartService.ClearCart();
             NotificationService.NotifyNewOrder(order.order_id);
-
-            if (PaymentMethod == "Cash" || order.total_amount == 0m)
-                return RedirectToAction("Tracking", new { id = order.order_id });
-            return RedirectToAction(PaymentMethod == "VNPay" ? "CreatePaymentUrl" : "Index",
-                "Payment", new { orderId = order.order_id });
+            return RedirectToAction("Tracking", new { id = order.order_id });
         }
 
         private Payment AddPayment(Order order, string method, bool paid)
@@ -379,14 +395,16 @@ namespace DoAnLapTrinhWeb.Controllers
         // =========================================================
         // GET: Order/Details - Xem chi tiết hóa đơn
         // =========================================================
-        public ActionResult Details(string id)
+        public ActionResult Details(string id, bool fromTracking = false)
         {
             // Kiểm tra đăng nhập
             if (Session["UserId"] == null) return RedirectToAction("Login", "Account");
 
-            if (string.IsNullOrEmpty(id)) return RedirectToAction("History");
+            bool isStaff = RequestAccess.IsStaff(Session);
+            string listAction = isStaff ? "Index" : "History";
+            if (string.IsNullOrEmpty(id)) return RedirectToAction(listAction);
 
-            var orders = RequestAccess.IsStaff(Session) ? db.Orders.AsQueryable() : OrderRules.OwnedOrders(db, RequestAccess.UserId(Session));
+            var orders = isStaff ? db.Orders.AsQueryable() : OrderRules.OwnedOrders(db, RequestAccess.UserId(Session));
             var order = orders.FirstOrDefault(o => o.order_id == id);
             if (order == null) return HttpNotFound();
 
@@ -456,6 +474,9 @@ namespace DoAnLapTrinhWeb.Controllers
                 Note = order.note,
             };
 
+            ViewBag.BackUrl = fromTracking
+                ? Url.Action("Tracking", new { id = order.order_id.Trim() })
+                : Url.Action(listAction);
             return View(model);
         }
 
@@ -563,10 +584,12 @@ namespace DoAnLapTrinhWeb.Controllers
                 return Json(new { success = false, message = "Bạn không có quyền tạo đơn tại quầy." });
             }
             if (request?.CartItems == null || request.CartItems.Count == 0 || request.CartItems.Count > 100 ||
-                request.CartItems.Any(i => i == null) || request.UsedPoints < 0 ||
+                request.CartItems.Any(i => i == null) || !ModelState.IsValid ||
                 (request.PagerNumber.HasValue && (request.PagerNumber < 1 || request.PagerNumber > 50)) ||
                 (request.PaymentMethod != "Cash" && request.PaymentMethod != "Banking"))
                 return Json(new { success = false, message = "Giỏ hàng, số thẻ rung hoặc phương thức thanh toán không hợp lệ." });
+            if (request.UsedPoints < 0)
+                return Json(new { success = false, message = "Số điểm áp dụng không được nhỏ hơn 0." });
 
             using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
             {

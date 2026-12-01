@@ -8,6 +8,43 @@ namespace DoAnLapTrinhWeb.Models
     {
         // Tên của Session key lưu giỏ hàng (Đã chốt trong file tóm tắt)
         private const string CartSessionKey = "Cart";
+        private const string PendingVnPayKey = "PendingVnPayCheckout";
+
+        private VnPayCheckout PendingCheckout
+        {
+            get { return HttpContext.Current.Session[PendingVnPayKey] as VnPayCheckout; }
+            set { HttpContext.Current.Session[PendingVnPayKey] = value; }
+        }
+
+        internal string PendingVnPayOrderId => PendingCheckout?.OrderId;
+
+        internal void TrackVnPayCheckout(string orderId)
+        {
+            PendingCheckout = new VnPayCheckout { OrderId = orderId.Trim() };
+        }
+
+        internal void RestoreVnPayCheckout(string orderId, List<CartItem> items)
+        {
+            HttpContext.Current.Session[CartSessionKey] = items;
+            TrackVnPayCheckout(orderId);
+        }
+
+        internal void CompleteVnPayCheckout(string orderId)
+        {
+            var checkout = PendingCheckout;
+            if (checkout?.OrderId != orderId.Trim()) return;
+
+            PendingCheckout = null;
+            if (!checkout.CartChanged) ClearCart();
+        }
+
+        private void MarkCartChanged()
+        {
+            var checkout = PendingCheckout;
+            if (checkout == null) return;
+            checkout.CartChanged = true;
+            PendingCheckout = checkout;
+        }
 
         // 1. Lấy Giỏ hàng hiện tại từ Session
         public List<CartItem> GetCart()
@@ -49,6 +86,7 @@ namespace DoAnLapTrinhWeb.Models
 
 
             HttpContext.Current.Session[CartSessionKey] = cart;
+            MarkCartChanged();
         }
 
         // Hàm phụ check trùng Topping
@@ -79,8 +117,10 @@ namespace DoAnLapTrinhWeb.Models
             if (quantity < 1) quantity = 1;
             if (quantity > 99) quantity = 99;
 
+            if (cart[index].Quantity == quantity) return;
             cart[index].Quantity = quantity;
             HttpContext.Current.Session[CartSessionKey] = cart;
+            MarkCartChanged();
         }
 
         // Xóa 1 dòng khỏi giỏ (theo vị trí)
@@ -91,12 +131,21 @@ namespace DoAnLapTrinhWeb.Models
 
             cart.RemoveAt(index);
             HttpContext.Current.Session[CartSessionKey] = cart;
+            MarkCartChanged();
         }
 
         // 4. Xóa sạch giỏ hàng (Sau khi thanh toán xong)
         public void ClearCart()
         {
             HttpContext.Current.Session[CartSessionKey] = null;
+            PendingCheckout = null;
+        }
+
+        [System.Serializable]
+        private sealed class VnPayCheckout
+        {
+            public string OrderId { get; set; }
+            public bool CartChanged { get; set; }
         }
     }
 }

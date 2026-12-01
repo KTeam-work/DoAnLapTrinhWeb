@@ -2,6 +2,7 @@ using DoAnLapTrinhWeb.Models;
 using DoAnLapTrinhWeb.Services;
 using System;
 using System.Configuration;
+using System.Data.Entity;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -11,6 +12,7 @@ namespace DoAnLapTrinhWeb.Controllers
 {
     public class PaymentController : Controller
     {
+        private const string VnPayRequestPrefix = "VNP-REQ-";
         private readonly QUANLYBANTRASUAEntities db = new QUANLYBANTRASUAEntities();
 
         internal static bool BankTransferConfigured =>
@@ -45,21 +47,38 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpGet]
         public ActionResult CreatePaymentUrl(string orderId)
         {
-            var payment = FindOwnedPayment(orderId);
-            if (payment == null || payment.payment_method != "VNPay") return HttpNotFound();
-            if (payment.payment_status == "Paid" || payment.Order.status != "Pending")
-                return RedirectToAction("Result", new { orderId });
+            orderId = orderId?.Trim();
+            if (string.IsNullOrEmpty(orderId) || !OrderRules.OwnedOrders(db, RequestAccess.UserId(Session))
+                .Any(o => o.order_id == orderId)) return HttpNotFound();
 
             string returnUrl = ConfigurationManager.AppSettings["vnp_Returnurl"];
             string gateway = ConfigurationManager.AppSettings["vnp_Url"];
             string merchant = ConfigurationManager.AppSettings["vnp_TmnCode"];
             string secret = ConfigurationManager.AppSettings["vnp_HashSecret"];
-            if (!Uri.TryCreate(gateway, UriKind.Absolute, out var gatewayUri) || gatewayUri.Scheme != "https" ||
-                !Uri.TryCreate(returnUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(merchant) ||
-                string.IsNullOrWhiteSpace(secret))
-                return new HttpStatusCodeResult(503, "VNPay is unavailable");
+            Payment payment;
+            string reference;
+            using (var transaction = db.Database.BeginTransaction())
+            {
+                var order = OrderRules.LockOrder(db, orderId);
+                payment = order == null ? null : db.Payments.FirstOrDefault(p => p.order_id == order.order_id &&
+                    p.payment_method == "VNPay");
+                if (payment == null) return HttpNotFound();
+                if (payment.payment_status == "Paid" || order.status != "Pending")
+                    return RedirectToAction("Result", new { orderId });
 
-            orderId = payment.order_id.Trim();
+                if (!Uri.TryCreate(gateway, UriKind.Absolute, out var gatewayUri) || gatewayUri.Scheme != "https" ||
+                    !Uri.TryCreate(returnUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(merchant) ||
+                    string.IsNullOrWhiteSpace(secret))
+                    return new HttpStatusCodeResult(503, "VNPay is unavailable");
+
+                orderId = order.order_id.Trim();
+                reference = orderId + Guid.NewGuid().ToString("N").Substring(0, 12).ToUpperInvariant();
+                payment.transaction_code = VnPayRequestPrefix + reference;
+                payment.payment_status = "Pending";
+                db.SaveChanges();
+                transaction.Commit();
+            }
+
             var vnpay = new VnPayLibrary();
             vnpay.AddRequestData("vnp_Version", "2.1.0");
             vnpay.AddRequestData("vnp_Command", "pay");
@@ -75,7 +94,7 @@ namespace DoAnLapTrinhWeb.Controllers
             vnpay.AddRequestData("vnp_OrderInfo", "Thanh toan don hang LumiTea " + orderId);
             vnpay.AddRequestData("vnp_OrderType", "other");
             vnpay.AddRequestData("vnp_ReturnUrl", returnUrl);
-            vnpay.AddRequestData("vnp_TxnRef", orderId + Guid.NewGuid().ToString("N").Substring(0, 12).ToUpperInvariant());
+            vnpay.AddRequestData("vnp_TxnRef", reference);
             return Redirect(vnpay.CreateRequestUrl(gateway, secret));
         }
 
@@ -85,11 +104,37 @@ namespace DoAnLapTrinhWeb.Controllers
             var payload = ReadSignedCallback();
             if (payload == null) return new HttpStatusCodeResult(400);
             if (!RequestAccess.IsActive(Session))
-                return RedirectToAction("Login", "Account", new { returnUrl = Url.Action("Result", new { orderId = payload.OrderId }) });
+            {
+                var returnUrl = payload.Cancelled ? Url.Action("Checkout", "Order") : Url.Action("Result", new { orderId = payload.OrderId });
+                return RedirectToAction("Login", "Account", new { returnUrl });
+            }
             var payment = FindOwnedPayment(payload.OrderId);
             if (payment == null || payment.payment_method != "VNPay" || payment.amount != payload.Amount)
                 return HttpNotFound();
-            return RenderResult(payment, payload.Succeeded ? null : "Failed");
+            if (payload.Cancelled && payment.payment_status != "Paid" && payment.payment_status != "Refunded")
+            {
+                RestoreCheckoutIfEmpty(payment.order_id);
+                return RedirectToAction("Checkout", "Order");
+            }
+            return RenderResult(payment, payload.Succeeded ? "Pending" : "Failed");
+        }
+
+        private void RestoreCheckoutIfEmpty(string orderId)
+        {
+            var cart = new CartService();
+            if (cart.PendingVnPayOrderId != null || cart.GetCart().Count != 0) return;
+
+            var lines = db.OrderDetails.Include(d => d.OrderDetailToppings).Where(d => d.order_id == orderId).ToList();
+            try
+            {
+                var items = lines.Select(line => OrderRules.PriceItem(db, line.product_id, line.size_id,
+                    line.OrderDetailToppings.Select(t => t.topping_id), line.quantity, line.note)).ToList();
+                if (items.Count > 0) cart.RestoreVnPayCheckout(orderId, items);
+            }
+            catch (InvalidOperationException)
+            {
+                // An item from the previous checkout is no longer available.
+            }
         }
 
         [HttpGet]
@@ -114,8 +159,12 @@ namespace DoAnLapTrinhWeb.Controllers
                             System.Diagnostics.Trace.TraceWarning("A second VNPay transaction needs reconciliation.");
                         return Acknowledge("02", "Order already confirmed");
                     }
+                    if (!payload.Succeeded && payment.transaction_code?.StartsWith(VnPayRequestPrefix, StringComparison.Ordinal) == true &&
+                        payment.transaction_code != VnPayRequestPrefix + payload.Reference)
+                        return Acknowledge("00", "Previous payment attempt");
 
                     bool confirmed = false;
+                    bool needsReconciliation = false;
                     if (payload.Succeeded)
                     {
                         string code = "VNP-" + payload.TransactionId;
@@ -134,8 +183,12 @@ namespace DoAnLapTrinhWeb.Controllers
                         }
                         else if (order.status == "Cancelled")
                         {
-                            System.Diagnostics.Trace.TraceWarning("A cancelled order received a VNPay payment and needs reconciliation.");
+                            needsReconciliation = true;
                         }
+                    }
+                    else if (payload.Cancelled)
+                    {
+                        OrderRules.CancelUnpaidVnPay(db, order, payment, null);
                     }
                     else if (payment.payment_status == "Pending")
                     {
@@ -144,8 +197,17 @@ namespace DoAnLapTrinhWeb.Controllers
 
                     db.SaveChanges();
                     transaction.Commit();
+                    var orderId = order.order_id.Trim();
                     if (confirmed)
-                        NotificationService.NotifyOrderStatus(order.user_id, order.order_id.Trim(), "Đơn hàng đã được xác nhận");
+                    {
+                        NotificationService.NotifyNewOrder(orderId);
+                        NotificationService.NotifyOrderStatus(order.user_id, orderId, "Đơn hàng đã được xác nhận");
+                    }
+                    else if (needsReconciliation)
+                    {
+                        NotificationService.NotifyAdmins("Cần đối soát thanh toán VNPay", "Đơn #" + orderId + " đã hủy nhưng có giao dịch thanh toán.",
+                            NotificationService.OrderStatusType, orderId, "Order");
+                    }
                     return Acknowledge("00", "Confirm success");
                 }
             }
@@ -166,6 +228,8 @@ namespace DoAnLapTrinhWeb.Controllers
 
         private ActionResult RenderResult(Payment payment, string reportedStatus = null)
         {
+            if (payment.payment_method == "VNPay" && payment.payment_status == "Paid" && payment.Order.status != "Cancelled")
+                new CartService().CompleteVnPayCheckout(payment.order_id);
             ViewBag.PaymentStatus = payment.Order.status == "Cancelled" ? "Cancelled" :
                 payment.payment_status == "Paid" ? "Success" : reportedStatus ?? payment.payment_status;
             ViewBag.OrderId = payment.order_id.Trim();
@@ -200,7 +264,8 @@ namespace DoAnLapTrinhWeb.Controllers
 
             var reference = vnpay.GetResponseData("vnp_TxnRef");
             var transactionId = vnpay.GetResponseData("vnp_TransactionNo");
-            bool succeeded = vnpay.GetResponseData("vnp_ResponseCode") == "00" &&
+            var responseCode = vnpay.GetResponseData("vnp_ResponseCode");
+            bool succeeded = responseCode == "00" &&
                 vnpay.GetResponseData("vnp_TransactionStatus") == "00";
             if (!Regex.IsMatch(reference, @"\AOD[A-Za-z0-9]{8}(?:[A-Za-z0-9]{12})?\z") ||
                 !long.TryParse(vnpay.GetResponseData("vnp_Amount"), NumberStyles.None, CultureInfo.InvariantCulture, out var amount) ||
@@ -209,7 +274,8 @@ namespace DoAnLapTrinhWeb.Controllers
 
             return new Callback
             {
-                OrderId = reference.Substring(0, 10), Amount = amount / 100m, TransactionId = transactionId, Succeeded = succeeded
+                OrderId = reference.Substring(0, 10), Amount = amount / 100m, TransactionId = transactionId,
+                Reference = reference, Succeeded = succeeded, Cancelled = responseCode == "24"
             };
         }
 
@@ -227,7 +293,9 @@ namespace DoAnLapTrinhWeb.Controllers
             internal string OrderId { get; set; }
             internal decimal Amount { get; set; }
             internal string TransactionId { get; set; }
+            internal string Reference { get; set; }
             internal bool Succeeded { get; set; }
+            internal bool Cancelled { get; set; }
         }
     }
 }

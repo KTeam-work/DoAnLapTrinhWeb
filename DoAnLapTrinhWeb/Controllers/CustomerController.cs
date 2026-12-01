@@ -4,6 +4,7 @@ using System.Data.Entity;
 using System.Linq;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -238,6 +239,11 @@ namespace DoAnLapTrinhWeb.Controllers
                 customerId = customerId.Trim();
                 voucherId = voucherId.Trim();
 
+                var customer = db.Customers.Include(c => c.User).FirstOrDefault(c => c.customer_id == customerId);
+                var voucher = db.Vouchers.Find(voucherId);
+                if (customer == null || voucher == null)
+                    return Json(new { success = false, message = "Không tìm thấy khách hàng hoặc mã ưu đãi." });
+
                 // Tạo mã khóa chính CustomerVouchers: "CV" + 8 ký tự = đúng chuẩn NCHAR(10)
                 string newCvId = "CV" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper();
 
@@ -251,6 +257,10 @@ namespace DoAnLapTrinhWeb.Controllers
                 };
 
                 db.CustomerVouchers.Add(cv);
+                if (customer.User?.role_id?.Trim() == "R03")
+                    NotificationService.Add(db, customer.user_id, "Bạn được tặng ưu đãi",
+                        $"LumiTea đã tặng bạn mã {voucher.code}. Ưu đãi áp dụng từ {voucher.start_date:dd/MM/yyyy} đến {voucher.end_date:dd/MM/yyyy}.",
+                        "PROMOTION", voucherId, "Voucher");
                 db.SaveChanges();
 
                 return Json(new { success = true, message = "Đã gửi tặng voucher vào ví khách hàng thành công!" });
