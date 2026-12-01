@@ -1,7 +1,16 @@
-﻿@model IEnumerable<DoAnLapTrinhWeb.Models.PurchaseOrder>
+@model IEnumerable<DoAnLapTrinhWeb.Models.PurchaseOrder>
 
 @{
     ViewBag.Title = "Lịch Sử Nhập Kho";
+    string role = (Session["UserRole"]?.ToString() ?? "").Trim();
+    if (role == "R01" || role.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+    {
+        Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    }
+    else if (role == "R02")
+    {
+        Layout = "~/Views/Shared/_StaffLayout.cshtml";
+    }
 }
 
 <!DOCTYPE html>
@@ -142,7 +151,6 @@
     </div>
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         let currentViewingPoId = '';
 
@@ -158,26 +166,25 @@
                 let tbody = $('#confirmItemsBody');
                 tbody.empty();
 
+                status = po.status;
                 po.items.forEach(itm => {
-                    let batchHtml = (status === 'Pending')
-                        ? `<input type="text" class="form-control form-control-sm input-batch" data-podid="${itm.pod_id}" placeholder="Nhập mã lô..." required>`
-                        : (itm.batch_no || '---');
-
-                    let expiryHtml = (status === 'Pending')
-                        ? `<input type="date" class="form-control form-control-sm input-expiry" data-podid="${itm.pod_id}" required>`
-                        : (itm.expiry_date || '---');
-
-                    tbody.append(`
-                        <tr data-podid="${itm.pod_id}">
-                            <td>${itm.stt}</td>
-                            <td><strong>${itm.ingredient_name}</strong> (${itm.ingredient_id})</td>
-                            <td>${itm.unit}</td>
-                            <td class="text-end fw-bold">${itm.quantity.toLocaleString('vi-VN')}</td>
-                            <td class="text-end">${itm.unit_price.toLocaleString('vi-VN')}</td>
-                            <td>${batchHtml}</td>
-                            <td>${expiryHtml}</td>
-                        </tr>
-                    `);
+                    const row = $('<tr>').data('podid', itm.pod_id);
+                    row.append(
+                        $('<td>').text(itm.stt),
+                        $('<td>').text(itm.ingredient_name + ' (' + itm.ingredient_id + ')'),
+                        $('<td>').text(itm.unit),
+                        $('<td>').addClass('text-end fw-bold').text(itm.quantity.toLocaleString('vi-VN')),
+                        $('<td>').addClass('text-end').text(itm.unit_price.toLocaleString('vi-VN'))
+                    );
+                    if (status === 'Pending') {
+                        row.append(
+                            $('<td>').append($('<input>', { type: 'text', class: 'form-control form-control-sm input-batch', maxlength: 80, required: true })),
+                            $('<td>').append($('<input>', { type: 'date', class: 'form-control form-control-sm input-expiry', required: true }))
+                        );
+                    } else {
+                        row.append($('<td>').text(itm.batch_no || '---'), $('<td>').text(itm.expiry_date || '---'));
+                    }
+                    tbody.append(row);
                 });
 
                 if (status === 'Pending') {

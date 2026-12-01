@@ -10,13 +10,15 @@ namespace DoAnLapTrinhWeb.App_Start
     {
         public static void Register(HttpConfiguration config)
         {
+            config.Filters.Add(new DoAnLapTrinhWeb.Services.ApiRequestAccess());
             // Bật định tuyến Attribute Routing cho API Controller ([RoutePrefix], [Route])
             config.MapHttpAttributeRoutes();
 
             config.Routes.MapHttpRoute(
                 name: "DefaultApi",
                 routeTemplate: "api/{controller}/{id}",
-                defaults: new { id = RouteParameter.Optional }
+                defaults: new { id = RouteParameter.Optional },
+                constraints: new { controller = @"(?!(?:orders|vouchers)$).+" }
             );
         }
     }

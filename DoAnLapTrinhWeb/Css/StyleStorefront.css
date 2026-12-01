@@ -1,0 +1,193 @@
+:root {
+    --brand-ink: #161e2f;
+    --brand-navy: #242f49;
+    --brand-slate: #384358;
+    --brand-peach: #ffa586;
+    --brand-red: #b51a2b;
+    --brand-wine: #541a2e;
+    --brand-canvas: #fff9f6;
+    --brand-soft: #fff0ea;
+    --brand-border: #ecdcd7;
+    --brand-accent-text: #9b2941;
+    --brand-display: 'Be Vietnam Pro', system-ui, sans-serif;
+    --brand-ease: cubic-bezier(.2, .7, .25, 1);
+}
+
+.storefront {
+    --bs-link-color-rgb: 155, 41, 65;
+    --bs-link-hover-color-rgb: 84, 26, 46;
+    background: var(--brand-canvas);
+    color: var(--brand-ink);
+    font-family: var(--brand-display);
+}
+
+.storefront-home {
+    --home-edge: clamp(10px, 3.2vw, 48px);
+    --home-frame: 1376px;
+    --home-radius: clamp(20px, 3vw, 32px);
+    --home-outer: radial-gradient(ellipse 66% 340px at 67% 5%, #dc5a47, transparent),
+                  radial-gradient(ellipse 52% 460px at 8% 56%, #b82932, transparent),
+                  linear-gradient(122deg, #841619, #9e2223 70%, #d75845);
+    display: flow-root;
+    background: var(--home-outer) top center / 100% 840px no-repeat, var(--brand-canvas);
+}
+
+.storefront .admin-navbar {
+    height: auto;
+    min-height: 72px;
+    background: linear-gradient(108deg, #991b24, #a6222b 58%, #bb3633);
+    border-bottom: 1px solid rgba(255, 165, 134, .24);
+    box-shadow: 0 8px 24px rgba(120, 23, 31, .16);
+}
+
+.storefront-home .admin-navbar {
+    width: calc(100% - var(--home-edge) * 2);
+    max-width: var(--home-frame);
+    margin: clamp(10px, 2.4vw, 34px) auto 0;
+    border: 1px solid rgba(255, 193, 164, .5);
+    border-bottom: 0;
+    border-radius: var(--home-radius) var(--home-radius) 0 0;
+    background: radial-gradient(ellipse at 78% 0%, rgba(255, 123, 84, .42), transparent 69%),
+                #a52127;
+    box-shadow: none;
+}
+
+.storefront .navbar-inner {
+    width: min(100%, 1420px);
+    height: auto;
+    min-height: 72px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(.75rem, 3vw, 3rem);
+    padding: 10px clamp(16px, 4vw, 56px);
+}
+
+.storefront .brand {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: row;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #fff;
+}
+
+.storefront .brand-text { margin: 0; text-align: left; }
+.storefront .brand-name { color: #fff; font-size: 1.15rem; letter-spacing: -.04em; }
+.storefront .brand-sub { color: #f5d7cd; font-size: .69rem; letter-spacing: 0; }
+.storefront .menu-side { width: auto; height: auto; overflow: visible; }
+.storefront .menu-side.left { grid-column: 2; grid-row: 1; justify-content: flex-start; }
+.storefront .menu-side.right { grid-column: 3; grid-row: 1; justify-content: flex-end; }
+.storefront .main-menu { width: auto; height: auto; gap: 4px; overflow: visible; }
+.storefront .navbar-right { width: auto; height: auto; order: 0; margin: 0; gap: 8px; }
+.storefront .navbar-right .btn-sm { font-size: .85rem; white-space: nowrap; }
+
+.storefront .menu-link {
+    min-height: 40px;
+    height: auto;
+    padding: 6px 13px;
+    border-radius: 999px;
+    color: #fff5f1;
+    transition: background-color 180ms ease, color 180ms ease;
+}
+
+.storefront .menu-link:hover,
+.storefront .menu-link[aria-current="page"] {
+    color: var(--brand-peach);
+    background: rgba(255, 165, 134, .14);
+}
+
+.storefront .store-register {
+    --bs-btn-color: var(--brand-ink);
+    --bs-btn-bg: var(--brand-peach);
+    --bs-btn-border-color: var(--brand-peach);
+    --bs-btn-hover-color: var(--brand-ink);
+    --bs-btn-hover-bg: #ffc2ae;
+    --bs-btn-hover-border-color: #ffc2ae;
+    --bs-btn-active-color: var(--brand-ink);
+    --bs-btn-active-bg: #ffc2ae;
+    --bs-btn-active-border-color: #ffc2ae;
+}
+
+.storefront .admin-navbar .avatar {
+    background-color: var(--brand-peach) !important;
+    color: var(--brand-wine) !important;
+}
+
+.storefront .admin-navbar :focus-visible,
+.brand-hero :focus-visible {
+    outline: 2px solid var(--brand-peach);
+    outline-offset: 3px;
+}
+
+.storefront .admin-navbar .dropdown-menu :focus-visible {
+    outline-color: var(--brand-red);
+    outline-offset: -2px;
+}
+
+@media (max-width: 760px) {
+    .storefront .navbar-inner {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 7px 12px;
+    }
+
+    .storefront .menu-side.left { justify-content: flex-end; }
+    .storefront .menu-side.right { grid-column: 1 / -1; grid-row: 2; }
+    .storefront .menu-side.right .main-menu { width: 100%; justify-content: space-between; }
+}
+
+@media (max-width: 390px) {
+    .storefront .navbar-inner { padding-inline: 10px; }
+    .storefront .menu-link { padding-inline: 7px; }
+    .storefront .menu-side.left .menu-link i { display: none; }
+    .storefront .navbar-right { gap: 4px; }
+    .storefront .navbar-right .rounded-pill { padding-inline: 8px !important; }
+    .storefront .navbar-right .btn-sm { font-size: .75rem; }
+    .storefront .navbar-right > .ms-2 { margin-left: 0 !important; gap: 4px !important; }
+}
+
+@media (max-width: 340px) {
+    .storefront-home { --home-edge: 7px; }
+    .storefront .brand-sub { display: none; }
+    .storefront .menu-side.right .menu-link i { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .storefront .store-content:not(:has(.store-home, .store-menu)) {
+        animation: storefront-fade-in 260ms ease;
+    }
+
+    .store-reveal-enter {
+        animation: storefront-rise 480ms var(--brand-ease) backwards;
+        animation-delay: var(--reveal-delay, 0ms);
+    }
+
+    .store-reveal-enter:focus-within { animation: none; }
+}
+
+@keyframes storefront-fade-in {
+    from { opacity: .82; }
+    to { opacity: 1; }
+}
+
+@keyframes storefront-rise {
+    from { opacity: 0; translate: 0 14px; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .storefront *, .storefront *::before, .storefront *::after,
+    .store-home *, .store-home *::before, .store-home *::after {
+        animation-duration: .01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+        transition-delay: 0ms !important;
+        scroll-behavior: auto !important;
+    }
+}

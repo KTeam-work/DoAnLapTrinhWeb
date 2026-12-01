@@ -1,14 +1,21 @@
-﻿using System;
+using System;
 using System.Data.Entity;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Web;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
     public class ProductController : Controller
     {
+        private const string DefaultProductImage = "~/Assets/default.jpg";
+        private const int MaxProductImageBytes = 3 * 1024 * 1024;
         private QUANLYBANTRASUAEntities db = new QUANLYBANTRASUAEntities();
         // TỰ SINH MÃ SẢN PHẨM: PRD01, PRD02, PRD03...
         private string GenerateProductId()
@@ -134,8 +141,11 @@ namespace DoAnLapTrinhWeb.Controllers
         // CREATE (POST): Thêm sản phẩm mới kèm Giá/Size vào CSDL
         // =========================================================
         [HttpPost]
-        public ActionResult Create(string product_id, string name, string category_name, string description, string status, decimal? priceS, decimal? priceM, decimal? priceL, string toppings)
+        public ActionResult Create(string product_id, string name, string category_name, string description, string status,
+            decimal? priceS, decimal? priceM, decimal? priceL, string toppings, HttpPostedFileBase imageFile = null)
         {
+            string uploadedPath = null;
+            bool saved = false;
             try
             {
                 if (string.IsNullOrWhiteSpace(name))
@@ -144,8 +154,14 @@ namespace DoAnLapTrinhWeb.Controllers
                 }
 
                 // 1. Lấy category_id
-                var cat = db.Categories.FirstOrDefault(c => c.category_name.Trim().ToLower() == category_name.Trim().ToLower());
-                string catId = cat != null ? cat.category_id : db.Categories.Select(c => c.category_id).FirstOrDefault();
+                var categoryName = category_name?.Trim().ToLower();
+                var cat = db.Categories.FirstOrDefault(c => c.category_name.Trim().ToLower() == categoryName);
+                if (cat == null)
+                    return Json(new { success = false, message = "Vui lòng chọn danh mục sản phẩm hợp lệ." });
+
+                var prices = new[] { priceS, priceM, priceL };
+                if (!ModelState.IsValid || prices.Any(p => p.HasValue && !OrderRules.ValidPrice(p.Value)))
+                    return Json(new { success = false, message = "Giá size phải không âm và có tối đa hai chữ số thập phân." });
 
                 // 2. Tạo sản phẩm mới
                 // Kiểm tra trạng thái sản phẩm
@@ -164,14 +180,17 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 // Tạo sản phẩm mới
                 string newProductId = GenerateProductId();
+                if (productStatus == "Available" && !prices.Any(p => p.HasValue))
+                    return Json(new { success = false, message = "Sản phẩm đang bán cần ít nhất một size có giá." });
 
                 Product newProd = new Product
                 {
                     product_id = newProductId,
                     name = name.Trim(),
-                    category_id = catId,
+                    category_id = cat.category_id,
                     description = description ?? "",
-                    status = productStatus
+                    status = productStatus,
+                    image_url = DefaultProductImage
                 };
 
                 db.Products.Add(newProd);
@@ -266,8 +285,29 @@ namespace DoAnLapTrinhWeb.Controllers
                     }
                 }
 
+                if (imageFile != null && (imageFile.ContentLength > 0 || !string.IsNullOrEmpty(imageFile.FileName)))
+                {
+                    var imageUrl = "~/Assets/Products/" + Guid.NewGuid().ToString("N") + ".jpg";
+                    var fullPath = Server.MapPath(imageUrl);
+                    using (var image = ReadProductImage(imageFile))
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
+                        using (var output = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write))
+                        {
+                            uploadedPath = fullPath;
+                            image.Save(output, ImageFormat.Jpeg);
+                        }
+                    }
+                    newProd.image_url = imageUrl;
+                }
+
                 db.SaveChanges();
+                saved = true;
                 return Json(new { success = true, message = "Thêm sản phẩm thành công!" });
+            }
+            catch (InvalidDataException ex)
+            {
+                return Json(new { success = false, message = ex.Message });
             }
             catch (System.Data.Entity.Validation.DbEntityValidationException dbEx)
             {
@@ -284,6 +324,60 @@ namespace DoAnLapTrinhWeb.Controllers
             catch (Exception ex)
             {
                 return Json(new { success = false, message = "Lỗi hệ thống: " + ex.Message });
+            }
+            finally
+            {
+                if (!saved && uploadedPath != null)
+                {
+                    try { System.IO.File.Delete(uploadedPath); }
+                    catch (IOException) { System.Diagnostics.Trace.TraceWarning("Could not clean up an unused product image."); }
+                    catch (UnauthorizedAccessException) { System.Diagnostics.Trace.TraceWarning("Could not clean up an unused product image."); }
+                }
+            }
+        }
+
+        private static Bitmap ReadProductImage(HttpPostedFileBase file)
+        {
+            const string invalidImage = "Ảnh sản phẩm phải là ảnh JPG hoặc PNG hợp lệ.";
+            if (file.ContentLength > MaxProductImageBytes)
+                throw new InvalidDataException("Ảnh sản phẩm tối đa 3 MB.");
+
+            Image source;
+            try
+            {
+                source = Image.FromStream(file.InputStream, useEmbeddedColorManagement: true, validateImageData: true);
+            }
+            catch (ArgumentException)
+            {
+                throw new InvalidDataException(invalidImage);
+            }
+
+            using (source)
+            {
+                if (!source.RawFormat.Equals(ImageFormat.Jpeg) && !source.RawFormat.Equals(ImageFormat.Png))
+                    throw new InvalidDataException(invalidImage);
+                if (source.Width > 6000 || source.Height > 6000 || (long)source.Width * source.Height > 24000000)
+                    throw new InvalidDataException("Ảnh vượt kích thước cho phép. Vui lòng chọn ảnh nhỏ hơn.");
+
+                var scale = Math.Min(1d, 1200d / Math.Max(source.Width, source.Height));
+                var width = Math.Max(1, (int)Math.Round(source.Width * scale));
+                var height = Math.Max(1, (int)Math.Round(source.Height * scale));
+                var image = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+                try
+                {
+                    using (var graphics = Graphics.FromImage(image))
+                    {
+                        graphics.Clear(Color.White);
+                        graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                        graphics.DrawImage(source, 0, 0, width, height);
+                    }
+                    return image;
+                }
+                catch
+                {
+                    image.Dispose();
+                    throw;
+                }
             }
         }
 
@@ -320,6 +414,7 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpPost]
         public ActionResult Edit(string product_id, string name, string category_name, string description, string status, decimal? priceS, decimal? priceM, decimal? priceL)
         {
+            using (var transaction = db.Database.BeginTransaction())
             try
             {
                 if (string.IsNullOrEmpty(product_id))
@@ -328,7 +423,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 }
 
                 string trimmedId = product_id.Trim();
-                var prod = db.Products.FirstOrDefault(p => p.product_id.Trim() == trimmedId);
+                var prod = OrderRules.LockProduct(db, trimmedId);
 
                 if (prod == null)
                 {
@@ -337,7 +432,11 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 prod.name = !string.IsNullOrWhiteSpace(name) ? name.Trim() : prod.name;
 
-                var cat = db.Categories.FirstOrDefault(c => c.category_name.Trim().ToLower() == category_name.Trim().ToLower());
+                if (!ModelState.IsValid || new[] { priceS, priceM, priceL }.Any(p => p.HasValue && !OrderRules.ValidPrice(p.Value)))
+                    return Json(new { success = false, message = "Giá size phải không âm và có tối đa hai chữ số thập phân." });
+
+                var categoryName = category_name?.Trim().ToLower();
+                var cat = db.Categories.FirstOrDefault(c => c.category_name.Trim().ToLower() == categoryName);
                 if (cat != null)
                 {
                     prod.category_id = cat.category_id;
@@ -396,7 +495,11 @@ namespace DoAnLapTrinhWeb.Controllers
                     else { db.ProductSizes.Add(new ProductSize { size_id = "PS" + Guid.NewGuid().ToString("N").Substring(0, 8), product_id = trimmedId, size_name = "L", price_add = priceL.Value, status = "Active" }); }
                 }
 
+                if (prod.status == "Available" && !db.ProductSizes.Local.Any(s => s.product_id.Trim() == trimmedId && s.status == "Active"))
+                    return Json(new { success = false, message = "Sản phẩm đang bán cần ít nhất một size đang sử dụng." });
+
                 db.SaveChanges();
+                transaction.Commit();
                 return Json(new { success = true, message = "Cập nhật sản phẩm thành công!" });
             }
             catch (Exception ex)
@@ -521,48 +624,37 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpPost]
         public ActionResult SubmitReview(string product_id, int rating, string comment)
         {
-            try
+            var userId = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(product_id) || rating < 1 || rating > 5 ||
+                (comment?.Length ?? 0) > 500)
+                return Json(new { success = false, message = "Thông tin đánh giá không hợp lệ." });
+
+            var productId = product_id.Trim();
+            using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
             {
-                if (Session["UserId"] == null)
+                var customer = db.Customers.FirstOrDefault(c => c.user_id == userId);
+                if (customer == null || !OrderRules.OwnedOrders(db, userId).Any(o => o.status == "Completed" &&
+                    o.OrderDetails.Any(d => d.product_id == productId)))
+                    return Json(new { success = false, message = "Bạn có thể đánh giá món sau khi đơn hàng hoàn tất." });
+
+                if (db.ProductReviews.Any(r => r.customer_id == customer.customer_id && r.product_id == productId))
+                    return Json(new { success = false, message = "Bạn đã đánh giá món này." });
+
+                db.ProductReviews.Add(new ProductReview
                 {
-                    return Json(new { success = false, message = "Vui lòng đăng nhập để đánh giá sản phẩm." });
+                    review_id = OrderRules.NewId("RV"), product_id = productId, customer_id = customer.customer_id,
+                    rating = rating, comment = comment?.Trim() ?? "", created_at = DateTime.Now
+                });
+                try
+                {
+                    db.SaveChanges();
+                    transaction.Commit();
+                    return Json(new { success = true, message = "Đã gửi đánh giá." });
                 }
-
-                string customerId = Session["UserId"].ToString().Trim();
-
-                if (rating < 1 || rating > 5)
+                catch (System.Data.Entity.Infrastructure.DbUpdateException)
                 {
-                    return Json(new { success = false, message = "Số sao đánh giá phải từ 1 đến 5 sao!" });
+                    return Json(new { success = false, message = "Không thể lưu đánh giá. Vui lòng thử lại." });
                 }
-
-                string pId = product_id.Trim();
-
-                bool hasPurchased = db.OrderDetails
-                    .Any(od => od.product_id.Trim() == pId && od.Order.customer_id.Trim() == customerId);
-
-                if (!hasPurchased)
-                {
-                    return Json(new { success = false, message = "Bạn chỉ có thể đánh giá sau khi đã mua và sử dụng sản phẩm này!" });
-                }
-
-                var review = new ProductReview
-                {
-                    review_id = "RV" + Guid.NewGuid().ToString("N").Substring(0, 7).ToUpper(),
-                    product_id = pId,
-                    customer_id = customerId,
-                    rating = rating,
-                    comment = comment != null ? comment.Trim() : "",
-                    created_at = DateTime.Now
-                };
-
-                db.ProductReviews.Add(review);
-                db.SaveChanges();
-
-                return Json(new { success = true, message = "Gửi đánh giá thành công!" });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = "Lỗi hệ thống: " + ex.Message });
             }
         }
 

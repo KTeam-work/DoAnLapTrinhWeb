@@ -26,6 +26,7 @@ namespace DoAnLapTrinhWeb.Models
         public decimal quantity { get; set; }
         public decimal unit_price { get; set; }
         public Nullable<System.DateTime> expiry_date { get; set; }
+        public string batch_no { get; set; }
     
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2227:CollectionPropertiesShouldBeReadOnly")]
         public virtual ICollection<InventoryTransaction> InventoryTransactions { get; set; }

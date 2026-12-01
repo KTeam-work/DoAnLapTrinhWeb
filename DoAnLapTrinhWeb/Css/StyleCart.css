@@ -1,8 +1,8 @@
 ﻿
 :root {
-    --lumitea-primary: #1A4D3E;
-    --lumitea-accent: #F6C90E;
-    --lumitea-bg: #F8FAFC;
+    --lumitea-primary: var(--brand-wine);
+    --lumitea-accent: var(--brand-peach);
+    --lumitea-bg: var(--brand-canvas);
 }
 
 body {
@@ -14,7 +14,7 @@ body {
 .cart-item-card {
     background: #fff;
     border-radius: 16px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--brand-border);
     padding: 1rem;
     margin-bottom: 1rem;
     transition: box-shadow 0.2s;
@@ -36,7 +36,7 @@ body {
 .summary-box {
     background: #fff;
     border-radius: 16px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--brand-border);
     padding: 1.5rem;
     position: sticky;
     top: 20px;
@@ -53,7 +53,7 @@ body {
 }
 
     .btn-checkout:hover {
-        background-color: #e5b905;
+        background-color: #ffc2ae;
         transform: translateY(-2px);
     }
 

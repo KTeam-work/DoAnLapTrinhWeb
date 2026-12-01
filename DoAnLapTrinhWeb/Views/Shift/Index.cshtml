@@ -1,4 +1,4 @@
-﻿@model IEnumerable<DoAnLapTrinhWeb.Models.StaffShift>
+@model IEnumerable<DoAnLapTrinhWeb.Models.StaffShift>
 
 @{
     ViewBag.Title = "Điểm Danh Ca Làm Việc";
@@ -17,44 +17,18 @@
     var myShift = ViewBag.MyShiftToday as DoAnLapTrinhWeb.Models.StaffShift;
 }
 
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 
 <style>
-    :root {
-        --primary-color: #10b981;
-        --banner-bg-start: #0f382c;
-        --banner-bg-end: #165b46;
-        --bg-main: #FCF9F2;
-        --card-bg: #ffffff;
-        --text-dark: #1e293b;
-        --text-muted: #64748b;
-        --border-color: #f1f5f9;
-    }
-
-    body {
-        background-color: var(--bg-main);
-        font-family: 'Plus Jakarta Sans', sans-serif;
-        color: #334155;
-    }
-
     .page-title {
-        font-size: 1.4rem;
+        font-size: clamp(1.5rem, 3vw, 2rem);
         font-weight: 800;
-        color: var(--text-dark);
-    }
-
-    .hero-banner {
-        background: linear-gradient(135deg, var(--banner-bg-start) 0%, var(--banner-bg-end) 100%) !important;
-        border-radius: 20px;
-        box-shadow: 0 10px 25px -5px rgba(15, 56, 44, 0.25);
     }
 
     .btn-action-in {
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
-        color: #fff !important;
+        background: var(--brand-peach);
+        color: var(--brand-wine);
         border: none;
         font-weight: 700;
         font-size: 1rem;
@@ -63,12 +37,15 @@
         display: inline-flex;
         align-items: center;
         gap: 10px;
-        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);
+    }
+
+    .btn-action-in:hover {
+        background: #ffe1d4;
     }
 
     .btn-action-out {
-        background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
-        color: #fff !important;
+        background: var(--brand-wine);
+        color: #fff;
         border: none;
         font-weight: 700;
         font-size: 1rem;
@@ -77,13 +54,16 @@
         display: inline-flex;
         align-items: center;
         gap: 10px;
-        box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+    }
+
+    .btn-action-out:hover {
+        background: #3f1021;
     }
 
     .app-card {
-        background: var(--card-bg);
+        background: #fff;
         border-radius: 20px;
-        border: 1px solid #edf2f7;
+        border: 1px solid var(--brand-border);
         box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.03);
         padding: 24px;
     }
@@ -95,7 +75,7 @@
     }
 
         .custom-table thead th {
-            background-color: #f8fafc !important;
+            background-color: var(--brand-soft);
             color: #64748b;
             font-size: 0.75rem;
             font-weight: 700;
@@ -107,7 +87,7 @@
         .custom-table tbody td {
             padding: 14px 16px;
             vertical-align: middle;
-            border-bottom: 1px solid var(--border-color);
+            border-bottom: 1px solid var(--brand-border);
             font-size: 0.88rem;
         }
 
@@ -137,7 +117,7 @@
     }
 </style>
 
-<div class="container-fluid px-4 py-4">
+<div class="container-xxl px-3 px-md-4 py-4">
 
     <!-- Thông báo Alert -->
     @if (TempData["Success"] != null)
@@ -158,12 +138,12 @@
     <!-- 1. Tiêu đề trang -->
     <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
         <div>
-            <h1 class="page-title mb-1">Trạm Chấm Công - Điểm Danh</h1>
-            <div class="text-muted small">Quản lý và ghi nhận giờ vào ca, ra ca thực tế</div>
+            <h1 class="page-title mb-1">Chấm công</h1>
+            <div class="text-muted">Xem ca làm và ghi nhận giờ vào, giờ ra.</div>
         </div>
         <div class="d-flex gap-2">
-            <a href="@Url.Action("Schedule", "Shift")" class="btn btn-outline-success fw-bold px-3 py-2 text-decoration-none" style="border-radius: 12px;">
-                <i class="fa-solid fa-calendar-days me-1"></i> Bảng Phân Ca Tuần
+            <a href="@Url.Action("Schedule", "Shift")" class="btn btn-brand fw-bold px-3 py-2 rounded-3">
+                <i class="bi bi-calendar-week me-1" aria-hidden="true"></i> Lịch làm việc
             </a>
         </div>
     </div>
@@ -171,7 +151,7 @@
     <!-- 2. Hero Banner: Khu vực chấm công của nhân viên đang đăng nhập -->
     <div class="row mb-4">
         <div class="col-12">
-            <div class="p-4 p-md-5 hero-banner position-relative overflow-hidden text-white">
+            <div class="workspace-banner">
                 <div class="row align-items-center g-4">
                     <div class="col-lg-8">
                         <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill bg-white bg-opacity-25 mb-3 fs-7">
@@ -190,6 +170,7 @@
                             {
                                 using (Html.BeginForm("CheckIn", "Shift", FormMethod.Post, new { @class = "d-inline" }))
                                 {
+                                    @Html.AntiForgeryToken()
                                     <input type="hidden" name="staffShiftId" value="@myShift.staff_shift_id" />
                                     <button type="submit" class="btn-action-in">
                                         <i class="fa-solid fa-right-to-bracket fs-5"></i> BẤM VÀO CA
@@ -217,7 +198,7 @@
                         }
                         else
                         {
-                            <h3 class="fw-bold mb-2">Hôm nay bạn không có lịch phân ca</h3>
+                            <h2 class="fw-bold mb-2">Hôm nay bạn không có lịch phân ca</h2>
                             <p class="mb-0 opacity-75">Nếu cần đăng ký bổ sung, vui lòng liên hệ quản lý để được xếp ca.</p>
                         }
                     </div>

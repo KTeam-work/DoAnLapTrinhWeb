@@ -3,6 +3,7 @@ using System.Data.Entity;
 using System.Linq;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -96,25 +97,32 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpPost]
         public ActionResult Edit(string id, string name, string letter, string description, string status)
         {
+            using (var transaction = db.Database.BeginTransaction())
             try
             {
-                if (string.IsNullOrEmpty(id))
+                if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(letter) || letter.Trim().Length > 10)
                 {
                     return Json(new { success = false, message = "Mã size không hợp lệ." });
                 }
 
                 string trimmedId = id.Trim();
+                var product = LockSizeProduct(trimmedId);
                 var item = db.ProductSizes.FirstOrDefault(s => s.size_id.Trim() == trimmedId);
-                if (item == null)
+                if (item == null || product == null)
                 {
                     return Json(new { success = false, model = "Không tìm thấy kích thước cần sửa." });
                 }
 
+                var nextStatus = status == "Đang sử dụng" || status == "Active" ? "Active" : "Inactive";
+                if (nextStatus == "Inactive" && IsLastActiveSize(product, item))
+                    return Json(new { success = false, message = "Hãy ngừng bán sản phẩm hoặc bật size khác trước." });
+
                 item.size_name = letter.Trim().ToUpper();
-                item.status = status == "Đang sử dụng" ? "Active" : "Inactive";
+                item.status = nextStatus;
 
                 db.Entry(item).State = EntityState.Modified;
                 db.SaveChanges();
+                transaction.Commit();
 
                 return Json(new { success = true, message = "Cập nhật kích thước thành công!" });
             }
@@ -128,6 +136,7 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpPost]
         public ActionResult Delete(string id)
         {
+            using (var transaction = db.Database.BeginTransaction())
             try
             {
                 if (string.IsNullOrEmpty(id))
@@ -136,11 +145,16 @@ namespace DoAnLapTrinhWeb.Controllers
                 }
 
                 string trimmedId = id.Trim();
+                var product = LockSizeProduct(trimmedId);
                 var item = db.ProductSizes.FirstOrDefault(s => s.size_id.Trim() == trimmedId);
-                if (item != null)
+                if (item != null && product != null)
                 {
+                    if (IsLastActiveSize(product, item))
+                        return Json(new { success = false, message = "Hãy ngừng bán sản phẩm hoặc bật size khác trước." });
+
                     db.ProductSizes.Remove(item);
                     db.SaveChanges();
+                    transaction.Commit();
                     return Json(new { success = true, message = "Xóa kích thước thành công!" });
                 }
 
@@ -151,6 +165,16 @@ namespace DoAnLapTrinhWeb.Controllers
                 return Json(new { success = false, message = "Lỗi: " + ex.Message });
             }
         }
+
+        private Product LockSizeProduct(string sizeId)
+        {
+            var productId = db.ProductSizes.Where(s => s.size_id == sizeId).Select(s => s.product_id).SingleOrDefault();
+            return productId == null ? null : OrderRules.LockProduct(db, productId);
+        }
+
+        private bool IsLastActiveSize(Product product, ProductSize size) =>
+            product.status == "Available" && size.status == "Active" &&
+            !db.ProductSizes.Any(s => s.product_id == product.product_id && s.size_id != size.size_id && s.status == "Active");
 
         protected override void Dispose(bool disposing)
         {

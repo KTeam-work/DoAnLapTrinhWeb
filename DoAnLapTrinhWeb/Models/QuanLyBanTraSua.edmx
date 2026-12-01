@@ -37,6 +37,15 @@
           <Property Name="used_at" Type="datetime" />
           <Property Name="status" Type="varchar" MaxLength="20" Nullable="false" />
         </EntityType>
+        <EntityType Name="Favorites">
+          <Key>
+            <PropertyRef Name="Id" />
+          </Key>
+          <Property Name="Id" Type="int" StoreGeneratedPattern="Identity" Nullable="false" />
+          <Property Name="UserId" Type="nchar" MaxLength="10" Nullable="false" />
+          <Property Name="ProductId" Type="nchar" MaxLength="10" Nullable="false" />
+          <Property Name="CreatedAt" Type="datetime" Nullable="false" />
+        </EntityType>
         <EntityType Name="InventoryTransactions">
           <Key>
             <PropertyRef Name="transaction_id" />
@@ -61,6 +70,20 @@
           <Property Name="quantity_in_stock" Type="decimal" Precision="12" Scale="3" Nullable="false" />
           <Property Name="min_threshold" Type="decimal" Precision="12" Scale="3" Nullable="false" />
           <Property Name="status" Type="varchar" MaxLength="20" Nullable="false" />
+        </EntityType>
+        <EntityType Name="Notifications">
+          <Key>
+            <PropertyRef Name="Id" />
+          </Key>
+          <Property Name="Id" Type="int" StoreGeneratedPattern="Identity" Nullable="false" />
+          <Property Name="UserId" Type="nchar" MaxLength="10" Nullable="false" />
+          <Property Name="Title" Type="nvarchar" MaxLength="200" Nullable="false" />
+          <Property Name="Message" Type="nvarchar" MaxLength="1000" Nullable="false" />
+          <Property Name="Type" Type="varchar" MaxLength="50" Nullable="false" />
+          <Property Name="ReferenceId" Type="varchar" MaxLength="50" />
+          <Property Name="ReferenceType" Type="varchar" MaxLength="50" />
+          <Property Name="ReadAt" Type="datetime" />
+          <Property Name="CreatedAt" Type="datetime" Nullable="false" />
         </EntityType>
         <EntityType Name="OrderDetails">
           <Key>
@@ -96,6 +119,7 @@
           <Property Name="delivery_type" Type="varchar" MaxLength="20" Nullable="false" />
           <Property Name="delivery_address" Type="nvarchar" MaxLength="255" />
           <Property Name="pager_number" Type="int" />
+          <Property Name="redeemed_points" Type="int" />
           <Property Name="voucher_id" Type="nchar" MaxLength="10" />
           <Property Name="discount_amount" Type="decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="total_amount" Type="decimal" Precision="12" Scale="2" Nullable="false" />
@@ -178,6 +202,7 @@
           <Property Name="quantity" Type="decimal" Precision="12" Scale="3" Nullable="false" />
           <Property Name="unit_price" Type="decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="expiry_date" Type="date" />
+          <Property Name="batch_no" Type="nvarchar" MaxLength="80" />
         </EntityType>
         <EntityType Name="PurchaseOrders">
           <Key>
@@ -665,6 +690,48 @@
             </Dependent>
           </ReferentialConstraint>
         </Association>
+        <Association Name="FK_Favorites_Products">
+          <End Role="Products" Type="Self.Products" Multiplicity="1">
+            <OnDelete Action="Cascade" />
+          </End>
+          <End Role="Favorites" Type="Self.Favorites" Multiplicity="*" />
+          <ReferentialConstraint>
+            <Principal Role="Products">
+              <PropertyRef Name="product_id" />
+            </Principal>
+            <Dependent Role="Favorites">
+              <PropertyRef Name="ProductId" />
+            </Dependent>
+          </ReferentialConstraint>
+        </Association>
+        <Association Name="FK_Favorites_Users">
+          <End Role="Users" Type="Self.Users" Multiplicity="1">
+            <OnDelete Action="Cascade" />
+          </End>
+          <End Role="Favorites" Type="Self.Favorites" Multiplicity="*" />
+          <ReferentialConstraint>
+            <Principal Role="Users">
+              <PropertyRef Name="user_id" />
+            </Principal>
+            <Dependent Role="Favorites">
+              <PropertyRef Name="UserId" />
+            </Dependent>
+          </ReferentialConstraint>
+        </Association>
+        <Association Name="FK_Notifications_Users">
+          <End Role="Users" Type="Self.Users" Multiplicity="1">
+            <OnDelete Action="Cascade" />
+          </End>
+          <End Role="Notifications" Type="Self.Notifications" Multiplicity="*" />
+          <ReferentialConstraint>
+            <Principal Role="Users">
+              <PropertyRef Name="user_id" />
+            </Principal>
+            <Dependent Role="Notifications">
+              <PropertyRef Name="UserId" />
+            </Dependent>
+          </ReferentialConstraint>
+        </Association>
         <!--Errors Found During Generation:
 warning 6035: The relationship 'FK_OrderDetails_ProductSize' has columns that are not part of the key of the table on the primary side of the relationship. The relationship was excluded.
         <Association Name="FK_OrderDetails_ProductSize" />-->
@@ -675,8 +742,10 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <EntitySet Name="Categories" EntityType="Self.Categories" Schema="dbo" store:Type="Tables" />
           <EntitySet Name="Customers" EntityType="Self.Customers" Schema="dbo" store:Type="Tables" />
           <EntitySet Name="CustomerVouchers" EntityType="Self.CustomerVouchers" Schema="dbo" store:Type="Tables" />
+          <EntitySet Name="Favorites" EntityType="Self.Favorites" Schema="dbo" store:Type="Tables" />
           <EntitySet Name="InventoryTransactions" EntityType="Self.InventoryTransactions" Schema="dbo" store:Type="Tables" />
           <EntitySet Name="Ingredients" EntityType="Self.Ingredients" Schema="dbo" store:Type="Tables" />
+          <EntitySet Name="Notifications" EntityType="Self.Notifications" Schema="dbo" store:Type="Tables" />
           <EntitySet Name="OrderDetails" EntityType="Self.OrderDetails" Schema="dbo" store:Type="Tables" />
           <EntitySet Name="OrderDetailToppings" EntityType="Self.OrderDetailToppings" Schema="dbo" store:Type="Tables" />
           <EntitySet Name="Orders" EntityType="Self.Orders" Schema="dbo" store:Type="Tables" />
@@ -824,6 +893,18 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
             <End Role="Roles" EntitySet="Roles" />
             <End Role="Users" EntitySet="Users" />
           </AssociationSet>
+          <AssociationSet Name="FK_Favorites_Products" Association="Self.FK_Favorites_Products">
+            <End Role="Products" EntitySet="Products" />
+            <End Role="Favorites" EntitySet="Favorites" />
+          </AssociationSet>
+          <AssociationSet Name="FK_Favorites_Users" Association="Self.FK_Favorites_Users">
+            <End Role="Users" EntitySet="Users" />
+            <End Role="Favorites" EntitySet="Favorites" />
+          </AssociationSet>
+          <AssociationSet Name="FK_Notifications_Users" Association="Self.FK_Notifications_Users">
+            <End Role="Users" EntitySet="Users" />
+            <End Role="Notifications" EntitySet="Notifications" />
+          </AssociationSet>
         </EntityContainer>
       </Schema></edmx:StorageModels>
     <!-- CSDL content -->
@@ -952,6 +1033,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <NavigationProperty Name="Payments" Relationship="Self.FK__Payments__order___45BE5BA9" FromRole="Orders" ToRole="Payments" />
           <Property Name="delivery_address" Type="String" MaxLength="255" FixedLength="false" Unicode="true" />
           <Property Name="pager_number" Type="Int32" />
+          <Property Name="redeemed_points" Type="Int32" />
         </EntityType>
         <EntityType Name="OrderStatusHistory">
           <Key>
@@ -1009,6 +1091,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <NavigationProperty Name="ProductSizes" Relationship="Self.FK__ProductSi__produ__59063A47" FromRole="Products" ToRole="ProductSizes" />
           <NavigationProperty Name="ProductToppings" Relationship="Self.FK__ProductTo__produ__66603565" FromRole="Products" ToRole="ProductToppings" />
           <NavigationProperty Name="Recipes" Relationship="Self.FK__Recipe__product___395884C4" FromRole="Products" ToRole="Recipe" />
+          <NavigationProperty Name="Favorites" Relationship="QUANLYBANTRASUAModel.FK_Favorites_Products" FromRole="Product" ToRole="Favorite" />
         </EntityType>
         <EntityType Name="ProductSize">
           <Key>
@@ -1045,6 +1128,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <NavigationProperty Name="Ingredient" Relationship="Self.FK__PurchaseO__ingre__2DE6D218" FromRole="PurchaseOrderDetails" ToRole="Ingredients" />
           <NavigationProperty Name="PurchaseOrder" Relationship="Self.FK__PurchaseO__po_id__2CF2ADDF" FromRole="PurchaseOrderDetails" ToRole="PurchaseOrders" />
           <Property Name="expiry_date" Type="DateTime" Precision="0" />
+          <Property Name="batch_no" Type="String" MaxLength="80" FixedLength="false" Unicode="true" />
         </EntityType>
         <EntityType Name="PurchaseOrder">
           <Key>
@@ -1153,6 +1237,8 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <NavigationProperty Name="PurchaseOrders" Relationship="Self.FK__PurchaseO__user___25518C17" FromRole="Users" ToRole="PurchaseOrders" />
           <NavigationProperty Name="Role" Relationship="Self.FK__Users__role_id__3D5E1FD2" FromRole="Users" ToRole="Roles" />
           <NavigationProperty Name="StaffShifts" Relationship="Self.FK__StaffShif__user___47DBAE45" FromRole="Users" ToRole="StaffShifts" />
+          <NavigationProperty Name="Favorites" Relationship="QUANLYBANTRASUAModel.FK_Favorites_Users" FromRole="User" ToRole="Favorite" />
+          <NavigationProperty Name="Notifications" Relationship="QUANLYBANTRASUAModel.FK_Notifications_Users" FromRole="User" ToRole="Notification" />
         </EntityType>
         <EntityType Name="Voucher">
           <Key>
@@ -1706,7 +1792,89 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
             <End Role="Users" EntitySet="Users" />
             <End Role="StaffShifts" EntitySet="StaffShifts" />
           </AssociationSet>
+          <EntitySet Name="Favorites" EntityType="QUANLYBANTRASUAModel.Favorite" />
+          <EntitySet Name="Notifications" EntityType="QUANLYBANTRASUAModel.Notification" />
+          <AssociationSet Name="FK_Favorites_Products" Association="QUANLYBANTRASUAModel.FK_Favorites_Products">
+            <End Role="Product" EntitySet="Products" />
+            <End Role="Favorite" EntitySet="Favorites" />
+          </AssociationSet>
+          <AssociationSet Name="FK_Favorites_Users" Association="QUANLYBANTRASUAModel.FK_Favorites_Users">
+            <End Role="User" EntitySet="Users" />
+            <End Role="Favorite" EntitySet="Favorites" />
+          </AssociationSet>
+          <AssociationSet Name="FK_Notifications_Users" Association="QUANLYBANTRASUAModel.FK_Notifications_Users">
+            <End Role="User" EntitySet="Users" />
+            <End Role="Notification" EntitySet="Notifications" />
+          </AssociationSet>
         </EntityContainer>
+        <EntityType Name="Favorite">
+          <Key>
+            <PropertyRef Name="Id" />
+          </Key>
+          <Property Name="Id" Type="Int32" Nullable="false" annotation:StoreGeneratedPattern="Identity" />
+          <Property Name="UserId" Type="String" Nullable="false" MaxLength="10" FixedLength="true" Unicode="true" />
+          <Property Name="ProductId" Type="String" Nullable="false" MaxLength="10" FixedLength="true" Unicode="true" />
+          <Property Name="CreatedAt" Type="DateTime" Nullable="false" Precision="3" />
+          <NavigationProperty Name="Product" Relationship="QUANLYBANTRASUAModel.FK_Favorites_Products" FromRole="Favorite" ToRole="Product" />
+          <NavigationProperty Name="User" Relationship="QUANLYBANTRASUAModel.FK_Favorites_Users" FromRole="Favorite" ToRole="User" />
+        </EntityType>
+        <EntityType Name="Notification">
+          <Key>
+            <PropertyRef Name="Id" />
+          </Key>
+          <Property Name="Id" Type="Int32" Nullable="false" annotation:StoreGeneratedPattern="Identity" />
+          <Property Name="UserId" Type="String" Nullable="false" MaxLength="10" FixedLength="true" Unicode="true" />
+          <Property Name="Title" Type="String" Nullable="false" MaxLength="200" FixedLength="false" Unicode="true" />
+          <Property Name="Message" Type="String" Nullable="false" MaxLength="1000" FixedLength="false" Unicode="true" />
+          <Property Name="Type" Type="String" Nullable="false" MaxLength="50" FixedLength="false" Unicode="false" />
+          <Property Name="ReferenceId" Type="String" MaxLength="50" FixedLength="false" Unicode="false" />
+          <Property Name="ReferenceType" Type="String" MaxLength="50" FixedLength="false" Unicode="false" />
+          <Property Name="ReadAt" Type="DateTime" Precision="3" />
+          <Property Name="CreatedAt" Type="DateTime" Nullable="false" Precision="3" />
+          <NavigationProperty Name="User" Relationship="QUANLYBANTRASUAModel.FK_Notifications_Users" FromRole="Notification" ToRole="User" />
+        </EntityType>
+        <Association Name="FK_Favorites_Products">
+          <End Type="QUANLYBANTRASUAModel.Product" Role="Product" Multiplicity="1">
+            <OnDelete Action="Cascade" />
+          </End>
+          <End Type="QUANLYBANTRASUAModel.Favorite" Role="Favorite" Multiplicity="*" />
+          <ReferentialConstraint>
+            <Principal Role="Product">
+              <PropertyRef Name="product_id" />
+            </Principal>
+            <Dependent Role="Favorite">
+              <PropertyRef Name="ProductId" />
+            </Dependent>
+          </ReferentialConstraint>
+        </Association>
+        <Association Name="FK_Favorites_Users">
+          <End Type="QUANLYBANTRASUAModel.User" Role="User" Multiplicity="1">
+            <OnDelete Action="Cascade" />
+          </End>
+          <End Type="QUANLYBANTRASUAModel.Favorite" Role="Favorite" Multiplicity="*" />
+          <ReferentialConstraint>
+            <Principal Role="User">
+              <PropertyRef Name="user_id" />
+            </Principal>
+            <Dependent Role="Favorite">
+              <PropertyRef Name="UserId" />
+            </Dependent>
+          </ReferentialConstraint>
+        </Association>
+        <Association Name="FK_Notifications_Users">
+          <End Type="QUANLYBANTRASUAModel.User" Role="User" Multiplicity="1">
+            <OnDelete Action="Cascade" />
+          </End>
+          <End Type="QUANLYBANTRASUAModel.Notification" Role="Notification" Multiplicity="*" />
+          <ReferentialConstraint>
+            <Principal Role="User">
+              <PropertyRef Name="user_id" />
+            </Principal>
+            <Dependent Role="Notification">
+              <PropertyRef Name="UserId" />
+            </Dependent>
+          </ReferentialConstraint>
+        </Association>
       </Schema>
     </edmx:ConceptualModels>
     <!-- C-S mapping content -->
@@ -1804,6 +1972,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
             <EntityTypeMapping TypeName="QUANLYBANTRASUAModel.Order">
               <MappingFragment StoreEntitySet="Orders">
                 <ScalarProperty Name="pager_number" ColumnName="pager_number" />
+                <ScalarProperty Name="redeemed_points" ColumnName="redeemed_points" />
                 <ScalarProperty Name="delivery_address" ColumnName="delivery_address" />
                 <ScalarProperty Name="order_id" ColumnName="order_id" />
                 <ScalarProperty Name="customer_id" ColumnName="customer_id" />
@@ -1894,6 +2063,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
             <EntityTypeMapping TypeName="QUANLYBANTRASUAModel.PurchaseOrderDetail">
               <MappingFragment StoreEntitySet="PurchaseOrderDetails">
                 <ScalarProperty Name="expiry_date" ColumnName="expiry_date" />
+                <ScalarProperty Name="batch_no" ColumnName="batch_no" />
                 <ScalarProperty Name="po_detail_id" ColumnName="po_detail_id" />
                 <ScalarProperty Name="po_id" ColumnName="po_id" />
                 <ScalarProperty Name="ingredient_id" ColumnName="ingredient_id" />
@@ -2010,6 +2180,31 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
                 <ScalarProperty Name="start_date" ColumnName="start_date" />
                 <ScalarProperty Name="end_date" ColumnName="end_date" />
                 <ScalarProperty Name="status" ColumnName="status" />
+              </MappingFragment>
+            </EntityTypeMapping>
+          </EntitySetMapping>
+          <EntitySetMapping Name="Favorites">
+            <EntityTypeMapping TypeName="QUANLYBANTRASUAModel.Favorite">
+              <MappingFragment StoreEntitySet="Favorites">
+                <ScalarProperty Name="CreatedAt" ColumnName="CreatedAt" />
+                <ScalarProperty Name="ProductId" ColumnName="ProductId" />
+                <ScalarProperty Name="UserId" ColumnName="UserId" />
+                <ScalarProperty Name="Id" ColumnName="Id" />
+              </MappingFragment>
+            </EntityTypeMapping>
+          </EntitySetMapping>
+          <EntitySetMapping Name="Notifications">
+            <EntityTypeMapping TypeName="QUANLYBANTRASUAModel.Notification">
+              <MappingFragment StoreEntitySet="Notifications">
+                <ScalarProperty Name="CreatedAt" ColumnName="CreatedAt" />
+                <ScalarProperty Name="ReadAt" ColumnName="ReadAt" />
+                <ScalarProperty Name="ReferenceType" ColumnName="ReferenceType" />
+                <ScalarProperty Name="ReferenceId" ColumnName="ReferenceId" />
+                <ScalarProperty Name="Type" ColumnName="Type" />
+                <ScalarProperty Name="Message" ColumnName="Message" />
+                <ScalarProperty Name="Title" ColumnName="Title" />
+                <ScalarProperty Name="UserId" ColumnName="UserId" />
+                <ScalarProperty Name="Id" ColumnName="Id" />
               </MappingFragment>
             </EntityTypeMapping>
           </EntitySetMapping>

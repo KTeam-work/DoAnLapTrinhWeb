@@ -1,17 +1,17 @@
-﻿
+
 :root {
-    --brand-primary: #21554A;
-    --brand-primary-hover: #194037;
+    --brand-primary: var(--brand-accent-text);
+    --brand-primary-hover: var(--brand-wine);
     --brand-secondary: #E8A838;
-    --bg-main: #FAF7F2;
+    --bg-main: var(--brand-canvas);
     --card-bg: #FFFFFF;
     --text-main: #2D3748;
     --text-muted: #718096;
-    --border-color: #E2E8F0;
+    --border-color: var(--brand-border);
 }
 
 body {
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: var(--brand-display);
     background-color: var(--bg-main);
     color: var(--text-main);
 }

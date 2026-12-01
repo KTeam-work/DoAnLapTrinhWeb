@@ -2,6 +2,11 @@
 
 @{
     ViewData["Title"] = "Chi tiết sản phẩm";
+    string role = (Session["UserRole"]?.ToString() ?? "").Trim();
+    if (role == "R01" || role.Equals("Admin", StringComparison.OrdinalIgnoreCase))
+    {
+        Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    }
 
     var sizes = Model.ProductSizes ?? new List<DoAnLapTrinhWeb.Models.ProductSize>();
     var productToppings = Model.ProductToppings ?? new List<DoAnLapTrinhWeb.Models.ProductTopping>();
@@ -100,9 +105,8 @@
             <div class="product-table-card h-100">
                 <div class="p-4 text-center">
                     <div class="d-flex justify-content-center mb-4">
-                        <div style="width:130px; height:130px; border-radius:24px; background:#eaf3ef; display:flex; align-items:center; justify-content:center; border:1px solid #e6dcc2;">
-                            <i class="bi bi-cup-straw" style="font-size:55px; color:#20584f;"></i>
-                        </div>
+                        <img src="@Url.Content(string.IsNullOrWhiteSpace(Model.image_url) ? "~/Assets/default.jpg" : Model.image_url)"
+                             alt="@pName" width="130" height="130" style="border-radius:24px; object-fit:cover; border:1px solid #e6dcc2;" />
                     </div>
 
                     <h2 style="margin:0; color:#17463e; font-size:22px; font-weight:800;">

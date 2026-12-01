@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewBag.Title = "Đăng nhập";
     Layout = "~/Views/Shared/_Layout.cshtml";
 }
@@ -20,7 +20,7 @@
         justify-content: center;
         align-items: center;
         min-height: 75vh;
-        background: #f8f9fa;
+        background: radial-gradient(ellipse at top, var(--brand-soft), var(--brand-canvas) 65%);
         padding: 20px;
     }
 
@@ -31,13 +31,13 @@
         padding: 40px 30px;
         border-radius: 16px;
         box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
-        border: 1px solid #eaeaea;
+        border: 1px solid var(--brand-border);
     }
 
         .tv1-card h2 {
             font-size: 24px;
             font-weight: 700;
-            color: #2c3e50;
+            color: var(--brand-ink);
             text-align: center;
             margin-bottom: 24px;
         }
@@ -65,8 +65,8 @@
     }
 
     .tv1-form input:focus {
-        border-color: #198754;
-        box-shadow: 0 0 0 4px rgba(25, 135, 84, 0.1);
+        border-color: var(--brand-red);
+        box-shadow: 0 0 0 4px rgba(181, 26, 43, 0.1);
         background: #fff;
     }
 
@@ -79,7 +79,7 @@
         .checkbox-row input[type="checkbox"] {
             width: 18px;
             height: 18px;
-            accent-color: #198754;
+            accent-color: var(--brand-red);
             margin-right: 8px;
             cursor: pointer;
         }
@@ -98,7 +98,7 @@
         font-size: 16px;
         font-weight: 600;
         color: #fff;
-        background-color: #198754;
+        background-color: var(--brand-red);
         border: none;
         border-radius: 10px;
         cursor: pointer;
@@ -106,7 +106,7 @@
     }
 
         .tv1-btn:hover {
-            background-color: #157347;
+            background-color: var(--brand-wine);
         }
 
     .tv1-alert {
@@ -137,7 +137,7 @@
     }
 
         .tv1-links a {
-            color: #198754;
+            color: var(--brand-red);
             text-decoration: none;
             font-weight: 500;
             transition: color 0.2s ease;
@@ -145,7 +145,7 @@
 
             .tv1-links a:hover {
                 text-decoration: underline;
-                color: #157347;
+                color: var(--brand-wine);
             }
 </style>
 
@@ -173,6 +173,7 @@
         @using (Html.BeginForm("Login", "Account", FormMethod.Post, new { @class = "tv1-form" }))
         {
             @Html.AntiForgeryToken()
+            @Html.Hidden("returnUrl", (string)ViewBag.ReturnUrl)
 
             <label>Tên đăng nhập</label>
             @Html.TextBox("Username", "", new { placeholder = "username" })

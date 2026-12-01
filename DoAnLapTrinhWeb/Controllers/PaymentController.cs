@@ -1,279 +1,233 @@
-﻿using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 using System;
 using System.Configuration;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Web.Mvc;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
     public class PaymentController : Controller
     {
-        private QUANLYBANTRASUAEntities db = new QUANLYBANTRASUAEntities();
+        private readonly QUANLYBANTRASUAEntities db = new QUANLYBANTRASUAEntities();
 
-        // =========================================================
-        // GET: Payment/Index - Hiển thị mã QR và tạo giao dịch Pending
-        // =========================================================
-        public ActionResult Index(string orderId, decimal amount = 0)
+        internal static bool BankTransferConfigured =>
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LUMITEA_BANK_NAME")) &&
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LUMITEA_BANK_ACCOUNT")) &&
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("LUMITEA_BANK_HOLDER"));
+
+        [HttpGet]
+        public ActionResult Index(string orderId)
         {
-            if (string.IsNullOrEmpty(orderId))
-            {
-                return RedirectToAction("Index", "Home");
-            }
+            var payment = FindOwnedPayment(orderId);
+            if (payment == null || payment.payment_method != "Banking") return HttpNotFound();
+            if (payment.Order.status == "Cancelled" || payment.payment_status == "Paid")
+                return RedirectToAction("Result", new { orderId });
+            if (!BankTransferConfigured) return new HttpStatusCodeResult(503, "Bank transfer is unavailable");
 
-            // Kiểm tra xem đơn hàng này đã có record Payment chưa, nếu chưa thì tạo mới
-            var existingPayment = db.Payments.FirstOrDefault(p => p.order_id == orderId);
-            if (existingPayment == null)
-            {
-                var payment = new Payment
-                {
-                    // Tạo mã NCHAR(10) an toàn
-                    payment_id = "PM" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper(),
-                    order_id = orderId,
-                    payment_method = "Banking",
-                    amount = amount,
-                    payment_status = "Pending", // Đang chờ quét mã
-                    transaction_code = null,
-                    paid_at = null
-                };
-
-                db.Configuration.ValidateOnSaveEnabled = false;
-                db.Payments.Add(payment);
-                db.SaveChanges();
-                db.Configuration.ValidateOnSaveEnabled = true;
-            }
-
-            // Truyền dữ liệu ra View để hiển thị mã QR và số tiền
-            ViewBag.OrderId = orderId;
-            ViewBag.Amount = amount;
-
+            ViewBag.OrderId = payment.order_id.Trim();
+            ViewBag.Amount = payment.amount;
+            ViewBag.BankName = Environment.GetEnvironmentVariable("LUMITEA_BANK_NAME");
+            ViewBag.BankAccount = Environment.GetEnvironmentVariable("LUMITEA_BANK_ACCOUNT");
+            ViewBag.BankHolder = Environment.GetEnvironmentVariable("LUMITEA_BANK_HOLDER");
             return View();
         }
 
-        // =========================================================
-        // GET: Payment/Result - Xử lý sau khi quét mã xong (Callback VietQR)
-        // =========================================================
-        public ActionResult Result(string orderId, string status)
+        [HttpGet]
+        public ActionResult Result(string orderId)
         {
-            if (string.IsNullOrEmpty(orderId))
-            {
-                return RedirectToAction("Index", "Home");
-            }
-
-            // Tìm record Payment của đơn hàng này
-            var payment = db.Payments.FirstOrDefault(p => p.order_id == orderId);
-            var order = db.Orders.FirstOrDefault(o => o.order_id == orderId);
-
-            if (payment != null && order != null)
-            {
-                if (status == "success")
-                {
-                    // 1. Cập nhật bảng Payments
-                    payment.payment_status = "Paid";
-                    payment.transaction_code = "VNQ-" + new Random().Next(100000, 999999).ToString();
-                    payment.paid_at = DateTime.Now;
-
-                    // 2. Cập nhật bảng Orders sang "Confirmed" (Đã xác nhận)
-                    order.status = "Confirmed";
-
-                    // 3. Ghi lịch sử trạng thái mới vào OrderStatusHistory
-                    var history = new OrderStatusHistory
-                    {
-                        history_id = "HS" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper(),
-                        order_id = orderId,
-                        old_status = "Pending",
-                        new_status = "Confirmed",
-                        changed_by = null,
-                        changed_at = DateTime.Now
-                    };
-                    db.OrderStatusHistories.Add(history);
-                }
-                else
-                {
-                    // Nếu thất bại (khách hủy thanh toán)
-                    payment.payment_status = "Failed";
-                }
-
-                db.Configuration.ValidateOnSaveEnabled = false;
-                db.SaveChanges();
-                db.Configuration.ValidateOnSaveEnabled = true;
-            }
-
-            // Truyền trạng thái và dữ liệu ra View để hiển thị thông báo
-            ViewBag.PaymentStatus = status == "success" ? "Success" : "Failed";
-            ViewBag.OrderId = orderId;
-            ViewBag.TransactionCode = payment?.transaction_code;
-            ViewBag.Amount = payment?.amount ?? 0;
-            ViewBag.Method = "Chuyển khoản VietQR";
-
-            return View();
+            var payment = FindOwnedPayment(orderId);
+            return payment == null ? (ActionResult)HttpNotFound() : RenderResult(payment);
         }
 
-        // =========================================================
-        // GET: Payment/CreatePaymentUrl - Tạo link và chuyển hướng sang Cổng VNPay
-        // =========================================================
-        public ActionResult CreatePaymentUrl(string orderId, decimal amount)
+        [HttpGet]
+        public ActionResult CreatePaymentUrl(string orderId)
         {
-            if (string.IsNullOrEmpty(orderId))
-            {
-                return RedirectToAction("Index", "Home");
-            }
+            var payment = FindOwnedPayment(orderId);
+            if (payment == null || payment.payment_method != "VNPay") return HttpNotFound();
+            if (payment.payment_status == "Paid" || payment.Order.status != "Pending")
+                return RedirectToAction("Result", new { orderId });
 
-            string vnp_Returnurl = ConfigurationManager.AppSettings["vnp_Returnurl"];
-            string vnp_Url = ConfigurationManager.AppSettings["vnp_Url"];
-            string vnp_TmnCode = ConfigurationManager.AppSettings["vnp_TmnCode"];
-            string vnp_HashSecret = ConfigurationManager.AppSettings["vnp_HashSecret"];
+            string returnUrl = ConfigurationManager.AppSettings["vnp_Returnurl"];
+            string gateway = ConfigurationManager.AppSettings["vnp_Url"];
+            string merchant = ConfigurationManager.AppSettings["vnp_TmnCode"];
+            string secret = ConfigurationManager.AppSettings["vnp_HashSecret"];
+            if (!Uri.TryCreate(gateway, UriKind.Absolute, out var gatewayUri) || gatewayUri.Scheme != "https" ||
+                !Uri.TryCreate(returnUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(merchant) ||
+                string.IsNullOrWhiteSpace(secret))
+                return new HttpStatusCodeResult(503, "VNPay is unavailable");
 
-            VnPayLibrary vnpay = new VnPayLibrary();
-
-            // VNPay tính đơn vị theo VND x 100
-            long vnpAmount = (long)(amount * 100);
-
+            orderId = payment.order_id.Trim();
+            var vnpay = new VnPayLibrary();
             vnpay.AddRequestData("vnp_Version", "2.1.0");
             vnpay.AddRequestData("vnp_Command", "pay");
-            vnpay.AddRequestData("vnp_TmnCode", vnp_TmnCode);
-            vnpay.AddRequestData("vnp_Amount", vnpAmount.ToString());
-            vnpay.AddRequestData("vnp_CreateDate", DateTime.Now.ToString("yyyyMMddHHmmss"));
+            vnpay.AddRequestData("vnp_TmnCode", merchant);
+            vnpay.AddRequestData("vnp_Amount", ((long)(payment.amount * 100m)).ToString(CultureInfo.InvariantCulture));
+            var vietnamTime = DateTime.UtcNow.AddHours(7);
+            vnpay.AddRequestData("vnp_CreateDate", vietnamTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
+            vnpay.AddRequestData("vnp_ExpireDate", vietnamTime.AddMinutes(15).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
             vnpay.AddRequestData("vnp_CurrCode", "VND");
-
-            // Xử lý IP khi chạy local (tránh ::1 gây lỗi bên VNPay)
-            string ipAddr = Request.UserHostAddress;
-            if (string.IsNullOrEmpty(ipAddr) || ipAddr == "::1")
-            {
-                ipAddr = "127.0.0.1";
-            }
-            vnpay.AddRequestData("vnp_IpAddr", ipAddr);
-
+            var ip = Request.UserHostAddress;
+            vnpay.AddRequestData("vnp_IpAddr", string.IsNullOrEmpty(ip) || ip == "::1" ? "127.0.0.1" : ip);
             vnpay.AddRequestData("vnp_Locale", "vn");
-            vnpay.AddRequestData("vnp_OrderInfo", "Thanh toan don hang LumiTea #" + orderId);
+            vnpay.AddRequestData("vnp_OrderInfo", "Thanh toan don hang LumiTea " + orderId);
             vnpay.AddRequestData("vnp_OrderType", "other");
-            vnpay.AddRequestData("vnp_ReturnUrl", vnp_Returnurl);
-            vnpay.AddRequestData("vnp_TxnRef", orderId);
-
-            string paymentUrl = vnpay.CreateRequestUrl(vnp_Url, vnp_HashSecret);
-            return Redirect(paymentUrl);
+            vnpay.AddRequestData("vnp_ReturnUrl", returnUrl);
+            vnpay.AddRequestData("vnp_TxnRef", orderId + Guid.NewGuid().ToString("N").Substring(0, 12).ToUpperInvariant());
+            return Redirect(vnpay.CreateRequestUrl(gateway, secret));
         }
 
-        // =========================================================
-        // GET: Payment/VNPayReturn - Callback nhận kết quả từ VNPay trả về
-        // =========================================================
         [HttpGet]
         public ActionResult VNPayReturn()
         {
-            if (Request.QueryString.Count > 0)
+            var payload = ReadSignedCallback();
+            if (payload == null) return new HttpStatusCodeResult(400);
+            if (!RequestAccess.IsActive(Session))
+                return RedirectToAction("Login", "Account", new { returnUrl = Url.Action("Result", new { orderId = payload.OrderId }) });
+            var payment = FindOwnedPayment(payload.OrderId);
+            if (payment == null || payment.payment_method != "VNPay" || payment.amount != payload.Amount)
+                return HttpNotFound();
+            return RenderResult(payment, payload.Succeeded ? null : "Failed");
+        }
+
+        [HttpGet]
+        public JsonResult VNPayIpn()
+        {
+            var payload = ReadSignedCallback();
+            if (payload == null) return Acknowledge("97", "Invalid signature or merchant");
+
+            try
             {
-                string vnp_HashSecret = ConfigurationManager.AppSettings["vnp_HashSecret"];
-                var vnpayData = Request.QueryString;
-                VnPayLibrary vnpay = new VnPayLibrary();
-
-                // Lấy tất cả tham số có tiền tố vnp_ nhưng LOẠI TRỪ vnp_SecureHash và vnp_SecureHashType
-                foreach (string s in vnpayData)
+                using (var transaction = db.Database.BeginTransaction())
                 {
-                    if (!string.IsNullOrEmpty(s) && s.StartsWith("vnp_"))
+                    var order = OrderRules.LockOrder(db, payload.OrderId);
+                    var payment = order == null ? null : db.Payments.FirstOrDefault(p => p.order_id == order.order_id &&
+                        p.payment_method == "VNPay");
+                    if (payment == null) return Acknowledge("01", "Order not found");
+                    if (payload.Amount != payment.amount || payment.amount != order.total_amount)
+                        return Acknowledge("04", "Invalid amount");
+                    if (payment.payment_status == "Paid" || payment.payment_status == "Refunded")
                     {
-                        if (s != "vnp_SecureHash" && s != "vnp_SecureHashType")
-                        {
-                            vnpay.AddResponseData(s, vnpayData[s]);
-                        }
+                        if (payload.Succeeded && payment.transaction_code != "VNP-" + payload.TransactionId)
+                            System.Diagnostics.Trace.TraceWarning("A second VNPay transaction needs reconciliation.");
+                        return Acknowledge("02", "Order already confirmed");
                     }
-                }
 
-                string orderId = vnpay.GetResponseData("vnp_TxnRef")?.Trim();
-                string vnpayTranId = vnpay.GetResponseData("vnp_TransactionNo");
-                string vnp_ResponseCode = vnpay.GetResponseData("vnp_ResponseCode");
-                string vnp_SecureHash = Request.QueryString["vnp_SecureHash"];
-
-                // Kiểm tra chữ ký bảo mật
-                bool checkSignature = vnpay.ValidateSignature(vnp_SecureHash, vnp_HashSecret);
-
-                if (checkSignature)
-                {
-                    var payment = db.Payments.FirstOrDefault(p => p.order_id.Trim() == orderId);
-                    var order = db.Orders.FirstOrDefault(o => o.order_id.Trim() == orderId);
-
-                    // ResponseCode "00" là thành công
-                    if (vnp_ResponseCode == "00")
+                    bool confirmed = false;
+                    if (payload.Succeeded)
                     {
-                        if (payment != null)
-                        {
-                            payment.payment_status = "Paid";
+                        string code = "VNP-" + payload.TransactionId;
+                        int existing = db.Database.SqlQuery<int>(
+                            "SELECT COUNT(*) FROM dbo.Payments WITH (UPDLOCK, HOLDLOCK) WHERE transaction_code = @p0", code).Single();
+                        if (existing > 0) return Acknowledge("02", "Transaction already recorded");
 
-                            // Cắt ngắn mã giao dịch tối đa 10 ký tự để không bị tràn cột NVARCHAR(10)
-                            string rawTxn = "VNP" + vnpayTranId;
-                            if (rawTxn.Length > 10)
-                            {
-                                rawTxn = rawTxn.Substring(0, 10);
-                            }
-                            payment.transaction_code = rawTxn;
-                            payment.paid_at = DateTime.Now;
-                        }
-
-                        if (order != null)
+                        payment.payment_status = "Paid";
+                        payment.transaction_code = code;
+                        payment.paid_at = DateTime.Now;
+                        if (order.status == "Pending")
                         {
                             order.status = "Confirmed";
-
-                            // Tạo mã lịch sử HS + 8 ký tự (tổng cộng 10 ký tự vừa khít NCHAR(10))
-                            string newHistoryId = "HS" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper();
-
-                            // Đổi changed_by thành 'VNPay' (5 ký tự) hoặc lấy mã user để không tràn cột
-                            string changeUser = !string.IsNullOrEmpty(order.user_id) ? order.user_id.Trim() : "VNPay";
-                            if (changeUser.Length > 10)
-                            {
-                                changeUser = changeUser.Substring(0, 10);
-                            }
-
-                            db.OrderStatusHistories.Add(new OrderStatusHistory
-                            {
-                                history_id = newHistoryId,
-                                order_id = orderId,
-                                old_status = "Pending",
-                                new_status = "Confirmed",
-                                changed_by = changeUser,
-                                changed_at = DateTime.Now
-                            });
+                            OrderRules.RecordStatus(db, order, "Pending", null);
+                            confirmed = true;
                         }
-
-                        db.Configuration.ValidateOnSaveEnabled = false;
-                        db.SaveChanges();
-                        db.Configuration.ValidateOnSaveEnabled = true;
-
-                        ViewBag.PaymentStatus = "Success";
-                    }
-                    else
-                    {
-                        if (payment != null)
+                        else if (order.status == "Cancelled")
                         {
-                            payment.payment_status = "Failed";
-                            db.SaveChanges();
+                            System.Diagnostics.Trace.TraceWarning("A cancelled order received a VNPay payment and needs reconciliation.");
                         }
-                        ViewBag.PaymentStatus = "Failed";
                     }
-
-                    decimal parsedAmount = 0;
-                    if (decimal.TryParse(vnpay.GetResponseData("vnp_Amount"), out decimal rawAmount))
+                    else if (payment.payment_status == "Pending")
                     {
-                        parsedAmount = rawAmount / 100;
+                        payment.payment_status = "Failed";
                     }
 
-                    ViewBag.OrderId = orderId;
-                    ViewBag.TransactionCode = "VNP_" + vnpayTranId;
-                    ViewBag.Amount = parsedAmount;
-                    ViewBag.Method = "Cổng thanh toán VNPay";
-
-                    return View("Result");
+                    db.SaveChanges();
+                    transaction.Commit();
+                    if (confirmed)
+                        NotificationService.NotifyOrderStatus(order.user_id, order.order_id.Trim(), "Đơn hàng đã được xác nhận");
+                    return Acknowledge("00", "Confirm success");
                 }
             }
+            catch (Exception)
+            {
+                System.Diagnostics.Trace.TraceError("VNPay settlement could not be saved.");
+                return Acknowledge("99", "Processing error");
+            }
+        }
 
-            ViewBag.PaymentStatus = "Failed";
+        private Payment FindOwnedPayment(string orderId)
+        {
+            string userId = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(orderId)) return null;
+            return OrderRules.OwnedOrders(db, userId).Where(o => o.order_id == orderId.Trim())
+                .SelectMany(o => o.Payments).FirstOrDefault();
+        }
+
+        private ActionResult RenderResult(Payment payment, string reportedStatus = null)
+        {
+            ViewBag.PaymentStatus = payment.Order.status == "Cancelled" ? "Cancelled" :
+                payment.payment_status == "Paid" ? "Success" : reportedStatus ?? payment.payment_status;
+            ViewBag.OrderId = payment.order_id.Trim();
+            ViewBag.TransactionCode = payment.transaction_code;
+            ViewBag.Amount = payment.amount;
+            ViewBag.Method = payment.payment_method == "VNPay" ? "VNPay" :
+                payment.payment_method == "Cash" ? "Tiền mặt" : "Chuyển khoản ngân hàng";
+            ViewBag.IsVnPay = payment.payment_method == "VNPay";
+            ViewBag.PaidAt = payment.paid_at;
             return View("Result");
         }
 
+        private Callback ReadSignedCallback()
+        {
+            var secret = ConfigurationManager.AppSettings["vnp_HashSecret"];
+            var merchant = ConfigurationManager.AppSettings["vnp_TmnCode"];
+            var values = Request.QueryString;
+            var hash = values["vnp_SecureHash"];
+            if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(merchant) ||
+                !Regex.IsMatch(hash ?? "", @"\A[0-9a-fA-F]{128}\z")) return null;
+
+            var vnpay = new VnPayLibrary();
+            foreach (var key in values.AllKeys)
+            {
+                if (key == null || !key.StartsWith("vnp_", StringComparison.Ordinal) ||
+                    key == "vnp_SecureHash" || key == "vnp_SecureHashType") continue;
+                if (values.GetValues(key).Length != 1) return null;
+                vnpay.AddResponseData(key, values[key]);
+            }
+            if (!vnpay.ValidateSignature(hash, secret) || vnpay.GetResponseData("vnp_TmnCode") != merchant)
+                return null;
+
+            var reference = vnpay.GetResponseData("vnp_TxnRef");
+            var transactionId = vnpay.GetResponseData("vnp_TransactionNo");
+            bool succeeded = vnpay.GetResponseData("vnp_ResponseCode") == "00" &&
+                vnpay.GetResponseData("vnp_TransactionStatus") == "00";
+            if (!Regex.IsMatch(reference, @"\AOD[A-Za-z0-9]{8}(?:[A-Za-z0-9]{12})?\z") ||
+                !long.TryParse(vnpay.GetResponseData("vnp_Amount"), NumberStyles.None, CultureInfo.InvariantCulture, out var amount) ||
+                amount <= 0 || (succeeded && !Regex.IsMatch(transactionId, @"\A[0-9]{1,15}\z")))
+                return null;
+
+            return new Callback
+            {
+                OrderId = reference.Substring(0, 10), Amount = amount / 100m, TransactionId = transactionId, Succeeded = succeeded
+            };
+        }
+
+        private JsonResult Acknowledge(string code, string message) =>
+            Json(new { RspCode = code, Message = message }, JsonRequestBehavior.AllowGet);
+
         protected override void Dispose(bool disposing)
         {
-            if (disposing)
-            {
-                db.Dispose();
-            }
+            if (disposing) db.Dispose();
             base.Dispose(disposing);
+        }
+
+        private sealed class Callback
+        {
+            internal string OrderId { get; set; }
+            internal decimal Amount { get; set; }
+            internal string TransactionId { get; set; }
+            internal bool Succeeded { get; set; }
         }
     }
 }

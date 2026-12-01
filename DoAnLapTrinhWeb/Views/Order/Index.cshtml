@@ -1,6 +1,7 @@
 ﻿@model IEnumerable<DoAnLapTrinhWeb.Models.Order>
 @{
     ViewBag.Title = "Quản Lý Đơn Hàng";
+    bool canVerifyBank = (Session["UserRole"] as string)?.Trim() == "R01";
 
     // Tự động chọn Layout dựa trên quyền trong Session
     string role = (Session["UserRole"]?.ToString() ?? "").Trim();
@@ -194,9 +195,20 @@
                                             // ==========================================
                                             if (stt == "Pending")
                                             {
-                                                <button class="btn btn-sm btn-warning action-btn text-dark fw-bold" style="color: #212529 !important; background-color: #fff8e6 !important; border: 1.5px solid #ffc107 !important;" onclick="updateOrderStatus('@item.order_id.Trim()', 'Confirmed')" title="Xác nhận nhận đơn Online">
-                                                    <i class="bi bi-check2-circle"></i> <span>Nhận đơn</span>
-                                                </button>
+                                                var payment = item.Payments.FirstOrDefault();
+                                                if (payment != null && (payment.payment_method == "Cash" || payment.payment_status == "Paid"))
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-warning action-btn text-dark fw-bold" onclick="updateOrderStatus('@item.order_id.Trim()', 'Confirmed')">Nhận đơn</button>
+                                                }
+                                                else if (payment?.payment_method == "Banking" && canVerifyBank)
+                                                {
+                                                    <button type="button" class="btn btn-sm btn-warning action-btn text-dark fw-bold" onclick="updateOrderStatus('@item.order_id.Trim()', 'Confirmed', true)">Đối soát chuyển khoản</button>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-muted small">Chờ xác nhận thanh toán</span>
+                                                }
+                                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="updateOrderStatus('@item.order_id.Trim()', 'Cancelled')">Hủy đơn</button>
                                             }
                                             else if (stt == "Confirmed")
                                             {
@@ -272,11 +284,19 @@
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
     // Hàm gọi API thay đổi trạng thái đơn hàng
-    function updateOrderStatus(orderId, newStatus) {
+    function updateOrderStatus(orderId, newStatus, verifyBank) {
+        const changes = { newStatus };
+        if (verifyBank) {
+            const reference = prompt("Đối chiếu đúng số tiền và nội dung chuyển khoản, sau đó nhập mã giao dịch ngân hàng.");
+            if (!reference || !reference.trim()) return;
+            changes.bankReference = reference.trim();
+        }
         if (confirm("Xác nhận chuyển trạng thái cho đơn hàng " + orderId + "?")) {
             $.ajax({
-                url: '/api/orders/' + orderId + '/status?newStatus=' + newStatus,
+                url: '@Url.Content("~/api/orders/")' + encodeURIComponent(orderId) + '/status',
                 type: 'PUT',
+                contentType: 'application/json',
+                data: JSON.stringify(changes),
                 success: function (res) {
                     if (res.success) {
                         alert(res.message);

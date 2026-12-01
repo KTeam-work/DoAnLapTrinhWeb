@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewBag.Title = "Bán Hàng Tại Quầy (POS)";
     string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
     if (userRole == "R01" || userRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
@@ -17,23 +17,26 @@
 
 <style>
     .pos-container {
-        height: calc(100vh - 60px);
-        overflow: hidden;
+        min-height: calc(100vh - var(--workspace-nav-height));
+    }
+
+    @@media (min-width: 768px) {
+        .pos-container { height: max(32rem, calc(100vh - var(--workspace-nav-height))); }
+        .pos-container .product-list,
+        .pos-container .cart-section { height: 100%; }
     }
 
     .product-list {
-        height: 100%;
         overflow-y: auto;
-        background-color: #f8f9fa;
+        background-color: var(--brand-canvas);
         padding: 15px;
     }
 
     .cart-section {
-        height: 100%;
         display: flex;
         flex-direction: column;
         background: #fff;
-        border-left: 1px solid #dee2e6;
+        border-left: 1px solid var(--brand-border);
     }
 
     .cart-items {
@@ -44,20 +47,20 @@
 
     .cart-summary {
         padding: 15px;
-        background: #f8f9fa;
-        border-top: 1px solid #dee2e6;
+        background: var(--brand-canvas);
+        border-top: 1px solid var(--brand-border);
     }
 
     .product-card {
         cursor: pointer;
         transition: 0.2s;
-        border: 1px solid #e0e0e0;
+        border: 1px solid var(--brand-border);
     }
 
         .product-card:hover {
             transform: translateY(-3px);
             box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-            border-color: #2e7d32;
+            border-color: var(--brand-accent-text);
         }
 
     .cart-item-row {
@@ -80,7 +83,7 @@
 
         <!-- BÊN TRÁI: DANH SÁCH SẢN PHẨM -->
         <div class="col-md-7 col-lg-8 product-list">
-            <h4 class="mb-3 text-success fw-bold"><i class="bi bi-cup-straw"></i> Chọn Món</h4>
+            <h1 class="h4 page-title mb-3 fw-bold"><i class="bi bi-cup-straw" aria-hidden="true"></i> Bán hàng tại quầy</h1>
             <div class="row g-3">
                 @if (products != null)
                 {
@@ -143,7 +146,7 @@
                     <option value="Cash">Tiền mặt</option>
                     <option value="Banking">Chuyển khoản / Quẹt thẻ</option>
                 </select>
-                <button class="btn btn-success w-100 btn-checkout" onclick="checkoutPOS()">THANH TOÁN</button>
+                <button class="btn btn-brand w-100 btn-checkout" onclick="checkoutPOS()">THANH TOÁN</button>
             </div>
         </div>
     </div>

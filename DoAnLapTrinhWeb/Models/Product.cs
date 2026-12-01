@@ -22,6 +22,7 @@ namespace DoAnLapTrinhWeb.Models
             this.ProductSizes = new HashSet<ProductSize>();
             this.ProductToppings = new HashSet<ProductTopping>();
             this.Recipes = new HashSet<Recipe>();
+            this.Favorites = new HashSet<Favorite>();
         }
     
         public string product_id { get; set; }
@@ -43,5 +44,7 @@ namespace DoAnLapTrinhWeb.Models
         public virtual ICollection<ProductTopping> ProductToppings { get; set; }
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2227:CollectionPropertiesShouldBeReadOnly")]
         public virtual ICollection<Recipe> Recipes { get; set; }
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2227:CollectionPropertiesShouldBeReadOnly")]
+        public virtual ICollection<Favorite> Favorites { get; set; }
     }
 }

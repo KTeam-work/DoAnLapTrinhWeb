@@ -49,5 +49,7 @@ namespace DoAnLapTrinhWeb.Models
         public virtual DbSet<Topping> Toppings { get; set; }
         public virtual DbSet<User> Users { get; set; }
         public virtual DbSet<Voucher> Vouchers { get; set; }
+        public virtual DbSet<Favorite> Favorites { get; set; }
+        public virtual DbSet<Notification> Notifications { get; set; }
     }
 }

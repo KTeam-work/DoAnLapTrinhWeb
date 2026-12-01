@@ -549,7 +549,11 @@
                 </p>
                 <div class="d-flex gap-2 justify-content-center">
                     <button type="button" class="btn btn-light border btn-sm px-3 fw-semibold" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <a id="btnConfirmDelete" href="#" class="btn btn-danger btn-sm px-3 fw-semibold">Đồng ý</a>
+                    <form action="@Url.Action("Delete", "Ingredient")" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" id="deleteIngredientId" />
+                        <button type="submit" class="btn btn-danger btn-sm px-3 fw-semibold">Đồng ý</button>
+                    </form>
                 </div>
             </div>
         </div>
@@ -604,10 +608,9 @@
             btn.addEventListener("click", function () {
                 const id = this.getAttribute("data-id");
                 const name = this.getAttribute("data-name");
-                const deleteUrl = '@Url.Action("Delete", "Ingredient")/' + encodeURIComponent(id);
 
                 document.getElementById("deleteTargetName").textContent = name + " (" + id + ")";
-                document.getElementById("btnConfirmDelete").setAttribute("href", deleteUrl);
+                document.getElementById("deleteIngredientId").value = id;
 
                 const modal = new bootstrap.Modal(document.getElementById("deleteConfirmModal"));
                 modal.show();

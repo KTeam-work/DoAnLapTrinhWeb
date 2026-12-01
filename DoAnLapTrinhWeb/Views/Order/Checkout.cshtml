@@ -1,4 +1,4 @@
-﻿@model DoAnLapTrinhWeb.Controllers.OrderController.CheckoutViewModel
+@model DoAnLapTrinhWeb.Controllers.OrderController.CheckoutViewModel
 @{
     ViewBag.Title = "Thanh Toán - LumiTea";
     string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
@@ -6,7 +6,7 @@
     {
         Layout = "~/Views/Shared/_AdminLayout.cshtml";
     }
-    else
+    else if (userRole == "R02")
     {
         Layout = "~/Views/Shared/_StaffLayout.cshtml";
     }
@@ -43,10 +43,9 @@
                 <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         }
-        <form action="/Order/Create" method="POST" id="checkoutForm">
-            <!-- Lưu VoucherId và DiscountAmount để gửi lên Controller ở Bước 2 -->
+        <form action="@Url.Action("Create", "Order")" method="POST" id="checkoutForm">
+            @Html.AntiForgeryToken()
             <input type="hidden" name="VoucherId" id="VoucherId" value="" />
-            <input type="hidden" name="DiscountAmount" id="DiscountAmount" value="0" />
             <!-- Số điểm khách muốn đổi (server sẽ kiểm tra lại) -->
             <input type="hidden" name="UsedPoints" id="UsedPoints" value="0" />
 
@@ -141,12 +140,12 @@
 
                             <!-- Chuyển khoản VietQR cũ -->
                             <label class="w-100 m-0 position-relative">
-                                <input type="radio" name="PaymentMethod" class="form-check-input" value="Banking">
+                                <input type="radio" name="PaymentMethod" class="form-check-input" value="Banking" disabled="@(ViewBag.BankTransferConfigured != true ? "disabled" : null)">
                                 <div class="method-card d-flex align-items-center gap-3">
                                     <i class="fa-solid fa-building-columns fs-4 text-primary"></i>
                                     <div>
                                         <div class="fw-bold text-dark">Chuyển khoản ngân hàng</div>
-                                        <div class="small text-muted">Quét mã QR (Napas 247)</div>
+                                        <div class="small text-muted">@(ViewBag.BankTransferConfigured == true ? "Chờ cửa hàng đối soát giao dịch" : "Tạm thời chưa khả dụng")</div>
                                     </div>
                                     <i class="fa-solid fa-circle-check position-absolute top-50 end-0 translate-middle-y me-3 check-icon fs-5"></i>
                                 </div>
@@ -255,7 +254,6 @@
     </div>
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         $(document).ready(function () {
 
@@ -378,7 +376,6 @@
 
                             // Lưu vào input ẩn để đẩy lên Controller khi submit
                             $('#VoucherId').val(res.voucherId);
-                            $('#DiscountAmount').val(currentDiscount);
 
                             updateFinalAmount();
                         } else {
@@ -388,7 +385,6 @@
                             currentDiscount = 0;
                             $('#discountDisplay').text('- 0 đ');
                             $('#VoucherId').val('');
-                            $('#DiscountAmount').val('0');
 
                             updateFinalAmount();
                         }

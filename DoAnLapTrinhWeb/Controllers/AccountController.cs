@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Web.Mvc;
 using System.Web.Script.Serialization;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -15,10 +16,15 @@ namespace DoAnLapTrinhWeb.Controllers
         private QUANLYBANTRASUAEntities db = new QUANLYBANTRASUAEntities();
 
         [HttpGet]
-        public ActionResult Login()
+        public ActionResult Login(string returnUrl)
         {
-            if (Session["UserId"] != null)
+            ViewBag.ReturnUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+            if (RequestAccess.IsActive(Session))
             {
+                if (ViewBag.ReturnUrl != null)
+                {
+                    return Redirect((string)ViewBag.ReturnUrl);
+                }
                 return RedirectToAction("Index", "Home");
             }
             return View();
@@ -26,31 +32,44 @@ namespace DoAnLapTrinhWeb.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Login(string Username, string Password)
+        public ActionResult Login(string Username, string Password, string returnUrl)
         {
+            var redirectUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+            ViewBag.ReturnUrl = redirectUrl;
             if (string.IsNullOrEmpty(Username) || string.IsNullOrEmpty(Password))
             {
                 ModelState.AddModelError("", "Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
                 return View();
             }
 
-            var user = db.Users.FirstOrDefault(x => x.username == Username && x.password == Password);
-            if (user == null)
+            var user = db.Users.FirstOrDefault(x => x.username == Username.Trim());
+            if (user == null || !AccountPasswords.Verify(Password, user.password))
             {
                 ModelState.AddModelError("", "Tên đăng nhập hoặc mật khẩu không đúng.");
                 return View();
             }
 
-            if (user.status != null && user.status.Trim() != "Active")
+            if (user.status?.Trim() != "Active")
             {
                 ModelState.AddModelError("", "Tài khoản đã bị khóa hoặc chưa kích hoạt.");
                 return View();
+            }
+
+            if (AccountPasswords.IsLegacy(user.password))
+            {
+                var hash = AccountPasswords.Hash(Password);
+                var updated = db.Database.ExecuteSqlCommand(
+                    "UPDATE dbo.Users SET password = @p0 WHERE user_id = @p1 AND status = 'Active' AND password COLLATE Latin1_General_100_BIN2 = @p2",
+                    hash, user.user_id, user.password);
+                if (updated != 1) return RedirectToAction("Login");
+                user.password = hash;
             }
 
             // Lưu session và cắt khoảng trắng đệm của NCHAR(10)
             Session["UserId"] = user.user_id.Trim();
             Session["Username"] = user.username.Trim();
             Session["FullName"] = user.full_name;
+            Session["PasswordStamp"] = AccountPasswords.Fingerprint(user.password);
 
             string roleId = (user.role_id ?? "").Trim();
             Session["UserRole"] = roleId;
@@ -64,12 +83,11 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 return RedirectToAction("Index", "Shift");   // Staff vào ca làm việc
             }
-            else
-            {
-                return RedirectToAction("Index", "Home");    // Khách hàng vào trang chủ
-            }
+            return redirectUrl != null ? (ActionResult)Redirect(redirectUrl) : RedirectToAction("Index", "Home");
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public ActionResult Logout()
         {
             Session.Clear();
@@ -87,16 +105,27 @@ namespace DoAnLapTrinhWeb.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult Register(string FullName, string Username, string Email, string Phone, string Password, string ConfirmPassword)
         {
-            if (string.IsNullOrEmpty(Username) || string.IsNullOrEmpty(Password) || string.IsNullOrEmpty(FullName))
+            FullName = FullName?.Trim();
+            Username = Username?.Trim();
+            Email = Email?.Trim();
+            Phone = string.IsNullOrWhiteSpace(Phone) ? null : Phone.Trim();
+            if (string.IsNullOrEmpty(Username) || Username.Length > 50 || string.IsNullOrEmpty(Password) ||
+                string.IsNullOrEmpty(FullName) || FullName.Length > 100)
             {
                 ViewBag.Error = "Vui lòng nhập đầy đủ thông tin.";
                 return View();
             }
 
             string emailPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
-            if (string.IsNullOrEmpty(Email) || !Regex.IsMatch(Email, emailPattern))
+            if (string.IsNullOrEmpty(Email) || Email.Length > 100 || !Regex.IsMatch(Email, emailPattern))
             {
                 ViewBag.Error = "Địa chỉ email không hợp lệ (ví dụ: ban@gmail.com).";
+                return View();
+            }
+
+            if (Phone != null && !Regex.IsMatch(Phone, @"\A\+?[0-9]{9,14}\z"))
+            {
+                ViewBag.Error = "Số điện thoại không hợp lệ.";
                 return View();
             }
 
@@ -106,8 +135,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 return View();
             }
 
-            string passwordPattern = @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$";
-            if (!Regex.IsMatch(Password, passwordPattern))
+            if (!AccountPasswords.MeetsPolicy(Password))
             {
                 ViewBag.Error = "Mật khẩu phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.";
                 return View();
@@ -124,13 +152,18 @@ namespace DoAnLapTrinhWeb.Controllers
                 ViewBag.Error = "Email này đã được đăng ký.";
                 return View();
             }
+            if (Phone != null && db.Customers.Any(c => c.phone == Phone))
+            {
+                ViewBag.Error = "Số điện thoại đã gắn với hồ sơ khách hàng. Vui lòng liên hệ cửa hàng để được hỗ trợ.";
+                return View();
+            }
 
             User newUser = new User()
             {
                 user_id = ("U" + Guid.NewGuid().ToString("N")).Substring(0, 10),
                 full_name = FullName,
                 username = Username,
-                password = Password,
+                password = AccountPasswords.Hash(Password),
                 email = Email,
                 phone = Phone,
                 role_id = "R03", 
@@ -139,7 +172,20 @@ namespace DoAnLapTrinhWeb.Controllers
             };
 
             db.Users.Add(newUser);
-            db.SaveChanges();
+            db.Customers.Add(new Customer
+            {
+                customer_id = OrderRules.NewId("CUS"), User = newUser, full_name = FullName,
+                email = Email, phone = Phone, created_at = DateTime.Now
+            });
+            try
+            {
+                db.SaveChanges();
+            }
+            catch (System.Data.Entity.Infrastructure.DbUpdateException)
+            {
+                ViewBag.Error = "Không thể đăng ký. Vui lòng kiểm tra tên đăng nhập, email và số điện thoại.";
+                return View();
+            }
 
             TempData["SuccessMessage"] = "Đăng ký thành công! Vui lòng đăng nhập.";
             return RedirectToAction("Login");
@@ -161,67 +207,91 @@ namespace DoAnLapTrinhWeb.Controllers
                 return View();
             }
 
-            string cleanEmail = Email.Trim();
-            var user = db.Users.FirstOrDefault(x => x.email == cleanEmail);
-            if (user == null)
+            var apiKey = Environment.GetEnvironmentVariable("LUMITEA_RESEND_API_KEY");
+            var sender = Environment.GetEnvironmentVariable("LUMITEA_RESET_SENDER");
+            var publicUrl = Environment.GetEnvironmentVariable("LUMITEA_PUBLIC_URL");
+            if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(sender) ||
+                !Uri.TryCreate(publicUrl, UriKind.Absolute, out var site) || site.Scheme != Uri.UriSchemeHttps)
             {
-                ModelState.AddModelError("", "Không tìm thấy tài khoản nào khớp với email này.");
+                ModelState.AddModelError("", "Dịch vụ đặt lại mật khẩu hiện chưa khả dụng.");
                 return View();
             }
 
-            try
+            string cleanEmail = Email.Trim();
+            var user = db.Users.FirstOrDefault(x => x.email == cleanEmail && x.status == "Active");
+            if (user != null)
             {
-                // 1. Tạo mật khẩu mới ngẫu nhiên
-                string randomCode = new Random().Next(100000, 999999).ToString();
-                string newTempPassword = "Pass@" + randomCode;
-
-                // 2. Cập nhật mật khẩu vào DB
-                user.password = newTempPassword;
-                db.SaveChanges();
-
-                // 3. Gọi REST API bên ngoài (Resend API)
-                string apiKey = "Your_API_KEY"; // Thay bằng API Key của bạn
-                string apiUrl = "https://api.resend.com/emails";
-
+                var token = AccountPasswords.CreateResetToken(user.user_id, user.password);
+                var path = Url.Action("ResetPassword", "Account", new { token });
+                var resetUrl = new Uri(site, path).AbsoluteUri;
                 var payload = new
                 {
-                    from = "onboarding@resend.dev",
-                    to = new string[] { cleanEmail },
-                    subject = "Cấp lại mật khẩu tài khoản Quán Trà Sữa",
-                    html = $@"
-                        <h3>Xin chào {user.full_name},</h3>
-                        <p>Mật khẩu tạm thời cho tài khoản <b>{user.username}</b> của bạn là:</p>
-                        <h2 style='color: #8A4B29;'>{newTempPassword}</h2>
-                        <p>Vui lòng đăng nhập và đổi lại mật khẩu để bảo vệ tài khoản.</p>"
+                    from = sender,
+                    to = new[] { cleanEmail },
+                    subject = "Đặt lại mật khẩu LumiTea",
+                    html = "<p>Đường dẫn này có hiệu lực trong 30 phút.</p><p><a href=\"" +
+                        System.Web.HttpUtility.HtmlAttributeEncode(resetUrl) + "\">Đặt lại mật khẩu</a></p>"
                 };
 
-                string jsonContent = new JavaScriptSerializer().Serialize(payload);
-
-                using (var client = new HttpClient())
+                try
                 {
-                    client.DefaultRequestHeaders.Add("Authorization", "Bearer " + apiKey);
-                    var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
-
-                    var response = await client.PostAsync(apiUrl, httpContent);
-                    if (response.IsSuccessStatusCode)
+                    using (var client = new HttpClient())
+                    using (var content = new StringContent(new JavaScriptSerializer().Serialize(payload), Encoding.UTF8, "application/json"))
                     {
-                        ViewBag.EmailSent = true;
-                        ViewBag.SuccessMessage = "Mật khẩu mới đã được gửi qua email!";
-                        return View();
-                    }
-                    else
-                    {
-                        string errorResponse = await response.Content.ReadAsStringAsync();
-                        ModelState.AddModelError("", "Lỗi từ API Email: " + errorResponse);
-                        return View();
+                        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+                        using (var response = await client.PostAsync("https://api.resend.com/emails", content))
+                        {
+                            if (!response.IsSuccessStatusCode)
+                                System.Diagnostics.Trace.TraceWarning("Password reset email was rejected.");
+                        }
                     }
                 }
+                catch (HttpRequestException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Password reset email delivery failed.");
+                }
             }
-            catch (Exception ex)
+
+            ViewBag.EmailSent = true;
+            ViewBag.SuccessMessage = "Nếu email đã đăng ký, bạn sẽ nhận được liên kết đặt lại mật khẩu.";
+            return View();
+        }
+
+        [HttpGet]
+        public ActionResult ResetPassword(string token)
+        {
+            if (!AccountPasswords.TryReadResetToken(token, out _, out _)) return new HttpStatusCodeResult(400);
+            ViewBag.ResetToken = token;
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult ResetPassword(string token, string password, string confirmPassword)
+        {
+            if (!AccountPasswords.TryReadResetToken(token, out var userId, out var fingerprint))
+                return new HttpStatusCodeResult(400);
+
+            var user = db.Users.FirstOrDefault(u => u.user_id == userId && u.status == "Active");
+            if (user == null || AccountPasswords.Fingerprint(user.password) != fingerprint)
+                return new HttpStatusCodeResult(400);
+
+            ViewBag.ResetToken = token;
+            if (!AccountPasswords.MeetsPolicy(password) || password != confirmPassword)
             {
-                ModelState.AddModelError("", "Có lỗi xảy ra: " + ex.Message);
+                ModelState.AddModelError("", "Mật khẩu cần từ 8 đến 128 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt. Hai mật khẩu phải khớp.");
                 return View();
             }
+
+            var updated = db.Database.ExecuteSqlCommand(
+                "UPDATE dbo.Users SET password = @p0 WHERE user_id = @p1 AND status = 'Active' AND password COLLATE Latin1_General_100_BIN2 = @p2",
+                AccountPasswords.Hash(password), userId, user.password);
+            if (updated != 1) return new HttpStatusCodeResult(400);
+
+            Session.Clear();
+            Session.Abandon();
+            TempData["SuccessMessage"] = "Đã đặt lại mật khẩu. Vui lòng đăng nhập.";
+            return RedirectToAction("Login");
         }
     }
 }

@@ -11,6 +11,12 @@ namespace DoAnLapTrinhWeb
 {
     public class MvcApplication : System.Web.HttpApplication
     {
+        protected void Application_PostAuthorizeRequest()
+        {
+            if ((Request.AppRelativeCurrentExecutionFilePath ?? "").StartsWith("~/api/", StringComparison.OrdinalIgnoreCase))
+                Context.SetSessionStateBehavior(System.Web.SessionState.SessionStateBehavior.Required);
+        }
+
         protected void Application_Start()
         {
             

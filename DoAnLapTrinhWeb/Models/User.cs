@@ -23,6 +23,8 @@ namespace DoAnLapTrinhWeb.Models
             this.OrderStatusHistories = new HashSet<OrderStatusHistory>();
             this.PurchaseOrders = new HashSet<PurchaseOrder>();
             this.StaffShifts = new HashSet<StaffShift>();
+            this.Favorites = new HashSet<Favorite>();
+            this.Notifications = new HashSet<Notification>();
         }
     
         public string user_id { get; set; }
@@ -48,5 +50,9 @@ namespace DoAnLapTrinhWeb.Models
         public virtual Role Role { get; set; }
         [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2227:CollectionPropertiesShouldBeReadOnly")]
         public virtual ICollection<StaffShift> StaffShifts { get; set; }
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2227:CollectionPropertiesShouldBeReadOnly")]
+        public virtual ICollection<Favorite> Favorites { get; set; }
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Microsoft.Usage", "CA2227:CollectionPropertiesShouldBeReadOnly")]
+        public virtual ICollection<Notification> Notifications { get; set; }
     }
 }

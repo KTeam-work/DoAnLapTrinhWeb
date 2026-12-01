@@ -4,7 +4,7 @@
   <edmx:Designer xmlns="http://schemas.microsoft.com/ado/2009/11/edmx">
     <!-- Diagram content (shape and connector positions) -->
     <edmx:Diagrams>
-      <Diagram DiagramId="287a13efe67b4fa8bae19c26024bf731" Name="Diagram1" ZoomLevel="120">
+      <Diagram DiagramId="287a13efe67b4fa8bae19c26024bf731" Name="Diagram1" ZoomLevel="76">
         <EntityTypeShape EntityType="QUANLYBANTRASUAModel.Category" Width="1.5" PointX="3" PointY="5.25" IsExpanded="true" />
         <EntityTypeShape EntityType="QUANLYBANTRASUAModel.Customer" Width="1.5" PointX="5.25" PointY="13.625" IsExpanded="true" />
         <EntityTypeShape EntityType="QUANLYBANTRASUAModel.CustomerVoucher" Width="1.5" PointX="7.5" PointY="14.125" IsExpanded="true" />
@@ -61,6 +61,11 @@
         <AssociationConnector Association="QUANLYBANTRASUAModel.FK__Users__role_id__3D5E1FD2" ManuallyRouted="false" />
         <AssociationConnector Association="QUANLYBANTRASUAModel.FK__StaffShif__shift__48CFD27E" ManuallyRouted="false" />
         <AssociationConnector Association="QUANLYBANTRASUAModel.FK__StaffShif__user___47DBAE45" ManuallyRouted="false" />
+        <EntityTypeShape EntityType="QUANLYBANTRASUAModel.Favorite" Width="1.5" PointX="13.5" PointY="6" />
+        <EntityTypeShape EntityType="QUANLYBANTRASUAModel.Notification" Width="1.5" PointX="5.25" PointY="26" />
+        <AssociationConnector Association="QUANLYBANTRASUAModel.FK_Favorites_Products" />
+        <AssociationConnector Association="QUANLYBANTRASUAModel.FK_Favorites_Users" />
+        <AssociationConnector Association="QUANLYBANTRASUAModel.FK_Notifications_Users" />
       </Diagram>
     </edmx:Diagrams>
   </edmx:Designer>

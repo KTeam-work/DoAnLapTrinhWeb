@@ -1,5 +1,5 @@
-﻿@{
-    ViewBag.Title = "Trang Chủ - LumiTea";
+@{
+    ViewBag.Title = "Trang Chủ - LumiTea Organic Tea & Matcha";
 
     string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
 
@@ -9,637 +9,489 @@
     }
 }
 
+@if (userRole == "R02")
+{
+    <script defer src="~/Scripts/StorefrontMotion.js"></script>
+}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+<link rel="stylesheet" href="@(Url.Content("~/Css/StyleHomeIndex.css") + "?v=chat-conversation-2")" />
 
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-    <script src="~/Scripts/ScriptHomeIndex.js"></script>
-    <link href="~/Css/StyleHomeIndex.css" rel="stylesheet" />
-    <style>
-
-
-
-        /* NÚT CHAT TRÒN */
-        .chat-toggle {
-            position: fixed;
-            right: 25px;
-            bottom: 25px;
-            width: 60px;
-            height: 60px;
-            border: none;
-            border-radius: 50%;
-            background: #5c3d2e;
-            color: white;
-            font-size: 25px;
-            cursor: pointer;
-            z-index: 9999;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
-            transition: all 0.3s ease;
-        }
-
-        .chat-menu-link {
-            color: #8b5e3c;
-            font-weight: bold;
-            text-decoration: underline;
-            cursor: pointer;
-        }
-
-        .chat-toggle:hover {
-            transform: scale(1.1);
-            background: #79513d;
-        }
-
-        .chat-menu-link {
-            color: #8b5e3c;
-            font-weight: bold;
-            text-decoration: underline;
-            margin: 0 3px;
-            cursor: pointer;
-        }
-
-            .chat-menu-link:hover {
-                color: #5c3d2e;
-            }
-
-        .chat-notify {
-            position: absolute;
-            width: 12px;
-            height: 12px;
-            background: #28a745;
-            border: 2px solid white;
-            border-radius: 50%;
-            top: 5px;
-            right: 5px;
-        }
-
-        /* KHUNG CHAT */
-        .chat-widget {
-            position: fixed;
-            right: 25px;
-            bottom: 100px;
-            width: 360px;
-            height: 490px;
-            background: #fff;
-            border-radius: 18px;
-            box-shadow: 0 5px 30px rgba(0, 0, 0, 0.2);
-            z-index: 9998;
-            display: none;
-            flex-direction: column;
-            overflow: hidden;
-            font-family: 'Plus Jakarta Sans', sans-serif;
-        }
-
-            .chat-widget.active {
-                display: flex;
-                animation: chatAppear 0.25s ease;
-            }
-
-        @@keyframes chatAppear {
-            from {
-                opacity: 0;
-                transform: translateY(15px);
-            }
-
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-
-        /* HEADER */
-        .chat-widget-header {
-            background: #5c3d2e;
-            color: white;
-            padding: 13px 15px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-shrink: 0;
-        }
-
-            .chat-widget-header small {
-                font-size: 11px;
-                color: #eee;
-            }
-
-        .chat-avatar {
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            background: white;
-            color: #5c3d2e;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-size: 19px;
-        }
-
-        .chat-close {
-            border: none;
-            background: transparent;
-            color: white;
-            font-size: 22px;
-            cursor: pointer;
-        }
-
-            .chat-close:hover {
-                color: #ffd8b5;
-            }
-
-        /* NỘI DUNG CHAT */
-        .chat-widget-body {
-            flex: 1;
-            padding: 15px;
-            overflow-y: auto;
-            background: #fdfaf6;
-            display: flex;
-            flex-direction: column;
-        }
-
-            .chat-widget-body::-webkit-scrollbar {
-                width: 5px;
-            }
-
-            .chat-widget-body::-webkit-scrollbar-thumb {
-                background: #d8c5b9;
-                border-radius: 10px;
-            }
-
-        /* TIN NHẮN */
-        .msg-user {
-            display: flex;
-            justify-content: flex-end;
-            margin: 8px 0;
-        }
-
-        .msg-bot {
-            display: flex;
-            justify-content: flex-start;
-            margin: 8px 0;
-        }
-
-        .bubble {
-            display: inline-block;
-            padding: 10px 13px;
-            border-radius: 15px;
-            max-width: 85%;
-            font-size: 13px;
-            line-height: 1.6;
-            overflow-wrap: anywhere;
-            white-space: pre-wrap;
-            word-break: break-word;
-        }
-
-        .bubble-user {
-            background: #5c3d2e;
-            color: white;
-            border-bottom-right-radius: 4px;
-        }
-
-        .bubble-bot {
-            display: inline-block;
-            max-width: 85%;
-            padding: 10px 13px;
-            border-radius: 5px 15px 15px 15px;
-            background-color: #f3e5dc;
-            color: #4b362c;
-            font-size: 13px;
-            line-height: 1.5;
-            white-space: normal;
-            overflow-wrap: break-word;
-        }
-
-        /* AVATAR NHỎ CỦA AI */
-        .bot-message-content {
-            display: flex;
-            align-items: flex-end;
-            gap: 7px;
-            max-width: 90%;
-        }
-
-        .bot-small-avatar {
-            width: 25px;
-            height: 25px;
-            min-width: 25px;
-            border-radius: 50%;
-            background: #5c3d2e;
-            color: white;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            font-size: 12px;
-        }
-
-        /* TIN NHẮN CHÀO */
-        .welcome-message {
-            display: flex;
-            justify-content: flex-start;
-            margin: 8px 0;
-        }
-
-            .welcome-message .bubble {
-                max-width: 100%;
-            }
-
-        /* HIỆU ỨNG 3 DẤU CHẤM */
-        .typing-bubble {
-            display: flex;
-            align-items: center;
-            gap: 5px;
-            padding: 13px 15px;
-            min-width: 55px;
-            height: 38px;
-            background: #f0e5dc;
-            border-radius: 15px;
-            border-bottom-left-radius: 4px;
-        }
-
-        .typing-dot {
-            width: 7px;
-            height: 7px;
-            background: #8b6b59;
-            border-radius: 50%;
-            animation: typingAnimation 1.2s infinite ease-in-out;
-        }
-
-            .typing-dot:nth-child(2) {
-                animation-delay: 0.2s;
-            }
-
-            .typing-dot:nth-child(3) {
-                animation-delay: 0.4s;
-            }
-
-        @@keyframes typingAnimation {
-            0%, 60%, 100% {
-                transform: translateY(0);
-                opacity: 0.4;
-            }
-
-            30% {
-                transform: translateY(-6px);
-                opacity: 1;
-            }
-        }
-
-        /* KHUNG NHẬP */
-        .chat-widget-footer {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 12px;
-            border-top: 1px solid #eee;
-            background: white;
-            flex-shrink: 0;
-        }
-
-            .chat-widget-footer input {
-                border-radius: 20px;
-                font-size: 13px;
-                height: 40px;
-                padding-left: 15px;
-            }
-
-                .chat-widget-footer input:focus {
-                    border-color: #a77c64;
-                    box-shadow: 0 0 0 0.15rem rgba(92, 61, 46, 0.15);
-                }
-
-        .chat-send {
-            width: 40px;
-            height: 40px;
-            min-width: 40px;
-            border: none;
-            border-radius: 50%;
-            background: #5c3d2e;
-            color: white;
-            cursor: pointer;
-            transition: 0.2s;
-        }
-
-            .chat-send:hover {
-                background: #79513d;
-            }
-
-            .chat-send:disabled {
-                opacity: 0.5;
-                cursor: not-allowed;
-            }
-
-        /* MOBILE */
-        @@media (max-width: 480px) {
-            .chat-widget {
-                right: 10px;
-                bottom: 85px;
-                width: calc(100% - 20px);
-                height: 450px;
-            }
-
-            .chat-toggle {
-                right: 15px;
-                bottom: 15px;
-            }
-        }
-    </style>
-
-
-
-
-    <!-- KHỐI 1: CAROUSEL ĐỘNG -->
-    <div class="carousel-container" id="mainCarousel">
-        <div class="list">
-
-            <!-- Slide 1 (Dành cho banner5.jpg - Trà trái cây) -->
-            <div class="item" style="color: #FFFDF5 ">
-                <img src="~/Assets/banner5.jpg" alt="Trà Trái Cây Giải Nhiệt">
-                <div class="content">
-                    <div class="author">LUMI TEA VN</div>
-                    <div class="title">GIẢI NHIỆT MÙA HÈ</div>
-                    <div class="topic">MUA 2 TẶNG 1</div>
-                    <div class="des">Đánh thức vị giác cùng loạt trà trái cây thanh mát: Xoài chanh dây, Vải hoa hồng và Trà cam sả. Tận hưởng ngay ưu đãi Mua 2 Tặng 1 hoặc nhận kèm bánh ngọt cực hấp dẫn.</div>
-                    <div class="buttons">
-                        <button onclick="window.location.href='/Account/Login'">Đăng Nhập</button>
-                        <button onclick="window.location.href='/Account/Register'">Đăng ký</button>
+<div class="store-home">
+    <section class="hero-shell" aria-label="Thức uống nổi bật">
+        <div class="brand-hero" id="mainCarousel">
+            <div class="hero-slides">
+                <article class="hero-slide hero-slide-featured is-active" data-hero-slide>
+                    <div class="hero-art">
+                        <img class="hero-photo" src="~/Assets/lumitea-hero-matcha-dau.webp" alt="Ly matcha latte ba lớp với dâu tây và đá" fetchpriority="high" />
+                        <img class="hero-garnish" src="~/Assets/lumitea-hero-dau-va-da.webp" alt="" />
                     </div>
-                </div>
-            </div>
-
-            <!-- Slide 2 (Dành cho banner4.jpg - Hello Summer) -->
-            <div class="item" style="color: #FFFDF5 ">
-                <img src="~/Assets/banner4.jpg" alt="Bộ sưu tập Hello Summer">
-                <div class="content">
-                    <div class="author">LUMI TEA VN</div>
-                    <div class="title">HELLO SUMMER!</div>
-                    <div class="topic">TRÀ SỮA ĐẬM VỊ</div>
-                    <div class="des">Chào đón mùa hè rực rỡ với bộ tứ thức uống giải nhiệt đỉnh cao: Trà sữa truyền thống, Matcha thơm mát và Trà sữa dâu ngọt ngào. Sự lựa chọn hoàn hảo cho những ngày oi ả.</div>
-                    <div class="buttons">
-                        <button onclick="window.location.href='/Account/Login'">Đăng Nhập</button>
-                        <button onclick="window.location.href='/Account/Register'">Đăng ký</button>
+                    <div class="hero-copy">
+                        <p class="hero-kicker">Matcha dâu tây</p>
+                        <h1>Matcha đậm.<br /><span>Dâu ngọt dịu.</span></h1>
+                        <p class="hero-description">Vị trà xanh đậm đà hòa cùng sữa béo nhẹ và dâu tây chua ngọt. Ba tầng hương vị trong một ly mát lạnh.</p>
+                        <div class="hero-actions">
+                            <a class="hero-cta" href="@Url.Action("Index", "Menu")">Khám phá thực đơn</a>
+                            <a class="hero-secondary" href="#brandStory">Câu chuyện LumiTea</a>
+                        </div>
                     </div>
-                </div>
-            </div>
+                </article>
 
-            <!-- Slide 3 (Dành cho banner2.jpg - Sinh tố bơ) -->
-            <div class="item" style="color: #FFFDF5 ">
-                <img src="~/Assets/banner2.jpg" alt="Sinh tố bơ Delicious Avocado">
-                <div class="content">
-                    <div class="author">LUMI TEA VN</div>
-                    <div class="title">DELICIOUS AVOCADO</div>
-                    <div class="topic">ƯU ĐÃI ĐẾN 30%</div>
-                    <div class="des">Thưởng thức ngay ly thức uống từ bơ tươi thơm béo, đậm đà hương vị tự nhiên kết hợp cùng lớp kem mịn màng phía trên. Đặt hàng ngay hôm nay để nhận ưu đãi giảm giá 30%.</div>
-                    <div class="buttons">
-                        <button onclick="window.location.href='/Account/Login'">Đăng Nhập</button>
-                        <button onclick="window.location.href='/Account/Register'">Đăng ký</button>
+                <article class="hero-slide hero-slide-fruit" data-hero-slide aria-hidden="true" inert>
+                    <div class="hero-art">
+                        <img class="hero-photo" src="~/Assets/lumitea-hero-dao-cam.webp" alt="Ly trà đào cam sả với lát cam tươi" fetchpriority="low" />
+                        <img class="hero-garnish" src="~/Assets/lumitea-hero-dao-cam-va-da.webp" alt="" fetchpriority="low" />
                     </div>
-                </div>
-            </div>
-
-            <!-- Slide 4 (Dành cho banner1.jpg - Healthy Menu) -->
-            <div class="item" style="color: #FFFDF5 ">
-                <img src="~/Assets/banner1.jpg" alt="Healthy Menu">
-                <div class="content">
-                    <div class="author">LUMI TEA VN</div>
-                    <div class="title">HEALTHY MENU</div>
-                    <div class="topic">THANH LỌC CƠ THỂ</div>
-                    <div class="des">Khám phá ngay bộ sưu tập thức uống dinh dưỡng với các hương vị trái cây tự nhiên như xoài, bơ và kiwi. Nạp đầy năng lượng cho ngày dài sảng khoái với mức giá siêu mềm chỉ từ 15k.</div>
-                    <div class="buttons">
-                        <button onclick="window.location.href='/Account/Login'">Đăng Nhập</button>
-                        <button onclick="window.location.href='/Account/Register'">Đăng ký</button>
+                    <div class="hero-copy">
+                        <p class="hero-kicker">Trà trái cây</p>
+                        <h2>Thanh nhiệt<br /><span>mùa hè.</span></h2>
+                        <p class="hero-description">Cốt trà thơm hòa cùng đào, cam và sả cho một ngụm trà chua ngọt, dịu mát.</p>
+                        <div class="hero-actions">
+                            <a class="hero-cta" href="@Url.Action("Index", "Menu")">Khám phá thực đơn</a>
+                        </div>
                     </div>
+                </article>
+
+                <article class="hero-slide hero-slide-oolong" data-hero-slide aria-hidden="true" inert>
+                    <div class="hero-art">
+                        <img class="hero-photo" src="~/Assets/lumitea-hero-o-long.webp" alt="Ly trà sữa LumiTea với trân châu" fetchpriority="low" />
+                        <img class="hero-garnish" src="~/Assets/lumitea-hero-o-long-va-da.webp" alt="" fetchpriority="low" />
+                    </div>
+                    <div class="hero-copy">
+                        <p class="hero-kicker">Trà sữa ô long nướng</p>
+                        <h2>Ô long nướng<br /><span>đậm đà.</span></h2>
+                        <p class="hero-description">Búp trà ô long sao ủ kỹ, quyện cùng sữa tươi béo nhẹ và trân châu hoàng kim dẻo mềm.</p>
+                        <div class="hero-actions">
+                            <a class="hero-cta" href="@Url.Action("Index", "Menu")">Khám phá thực đơn</a>
+                        </div>
+                    </div>
+                </article>
+
+                <article class="hero-slide hero-slide-matcha" data-hero-slide aria-hidden="true" inert>
+                    <div class="hero-art">
+                        <img class="hero-photo" src="~/Assets/lumitea-hero-matcha-uji.webp" alt="Ly matcha Uji với sữa tươi và đá" fetchpriority="low" />
+                        <img class="hero-garnish" src="~/Assets/lumitea-hero-matcha-uji-va-da.webp" alt="" fetchpriority="low" />
+                    </div>
+                    <div class="hero-copy">
+                        <p class="hero-kicker">Matcha Uji</p>
+                        <h2>Tinh hoa<br /><span>trà đạo.</span></h2>
+                        <p class="hero-description">Khám phá vị umami nguyên bản từ những đọt trà non được tuyển chọn tại Uji, Kyoto.</p>
+                        <div class="hero-actions">
+                            <a class="hero-cta" href="@Url.Action("Index", "Menu")">Khám phá thực đơn</a>
+                            <a class="hero-secondary" href="#features">Tìm hiểu thêm</a>
+                        </div>
+                    </div>
+                </article>
+            </div>
+
+            <div class="hero-controls" hidden>
+                <button type="button" data-hero-step="-1" aria-label="Slide trước"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                <div class="hero-dots" role="group" aria-label="Chọn thức uống">
+                    <button type="button" data-hero-index="0" aria-current="true" aria-label="Matcha dâu tây"></button>
+                    <button type="button" data-hero-index="1" aria-label="Trà trái cây"></button>
+                    <button type="button" data-hero-index="2" aria-label="Ô long nướng"></button>
+                    <button type="button" data-hero-index="3" aria-label="Matcha Uji"></button>
                 </div>
-            </div>
-
-        </div>
-
-        <!-- Hình thu nhỏ bên dưới -->
-        <div class="thumbnail">
-            <div class="item">
-                <img src="~/Assets/banner5.jpg" alt="Trái Cây">
-                <div class="content"><div class="title">Trà Trái Cây</div></div>
-            </div>
-            <div class="item">
-                <img src="~/Assets/banner4.jpg" alt="Hello Summer">
-                <div class="content"><div class="title">Mùa Hè</div></div>
-            </div>
-            <div class="item">
-                <img src="~/Assets/banner2.jpg" alt="Bơ">
-                <div class="content"><div class="title">Bơ 30% OFF</div></div>
-            </div>
-            <div class="item">
-                <img src="~/Assets/banner1.jpg" alt="Healthy">
-                <div class="content"><div class="title">Healthy Drink</div></div>
-            </div>
-        </div>
-
-        <!-- Nút điều hướng -->
-        <div class="arrows">
-            <button id="prev"><i class="fa-solid fa-chevron-left"></i></button>
-            <button id="next"><i class="fa-solid fa-chevron-right"></i></button>
-        </div>
-    </div>
-
-    <!-- KHỐI 2: GIỚI THIỆU -->
-    <section class="py-5" style="background-color: var(--lumitea-bg-warm);">
-        <div class="container-xl py-4">
-            <div class="row align-items-center g-5">
-                <div class="col-12 col-lg-6">
-                    <h2 class="display-6 section-title mb-4">GIỚI THIỆU</h2>
-                    <p class="text-dark fs-6" style="line-height: 1.8;">
-                        Với hình ảnh đại diện là một ly trà sữa được pha chế tận tâm, mang lại nụ cười rạng rỡ. Giống như hình ảnh của con người Việt Nam dù vất vả lo toan nhưng vẫn luôn yêu đời và biết cách thưởng thụ cuộc sống.
-                    </p>
-                    <p class="text-dark fs-6 mb-4" style="line-height: 1.8;">
-                        Trà Sữa LumiTea mong muốn đại diện cho chính sự vui tươi, niềm hạnh phúc, tinh thần lạc quan vào tương lai và ngày càng phát triển. LumiTea hi vọng hương vị trong mỗi cốc trà sữa sẽ giúp mọi người xua tan đi mọi mệt mỏi khó khăn trong cuộc sống, giúp mọi người vui vẻ và hạnh phúc hơn.
-                    </p>
-                    <a href="#" class="btn btn-lumi rounded-pill px-4 py-2 mt-2">
-                        Tìm hiểu thêm <i class="fa-solid fa-arrow-right ms-2"></i>
-                    </a>
-                </div>
-                <div class="col-12 col-lg-6 d-none d-lg-block">
-                    <img src="~/Assets/gioithieu.jpg" class="img-fluid rounded-4 shadow-sm" alt="Giới thiệu LumiTea">
-
-                </div>
+                <button type="button" data-hero-step="1" aria-label="Slide tiếp theo"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                <button type="button" class="hero-playback" data-hero-playback aria-label="Tạm dừng chuyển động và chuyển slide"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
             </div>
         </div>
     </section>
 
-    <!-- KHỐI 3: SẢN PHẨM NỔI BẬT -->
-    <section class="py-5" style="background-color: var(--lumitea-bg-warm);">
-        <div class="container-xl pb-4">
-            <div class="text-center mb-5">
-                <h2 class="display-6 section-title">Sản phẩm</h2>
+
+    <script async src="@(Url.Content("~/Scripts/ScriptHomeIndex.js") + "?v=carousel-3s")"></script>
+
+    <section class="ocha-pillars-section" id="features">
+        <div class="container-xl">
+            <div class="row g-4 text-start">
+
+                <div class="col-12 col-md-6 col-lg-3 ocha-reveal">
+                    <div class="ocha-pillar-card">
+                        <div class="ocha-pillar-icon">
+                            <i class="fa-solid fa-seedling"></i>
+                        </div>
+                        <h4 class="ocha-pillar-title">100% Trà Hữu Cơ</h4>
+                        <p class="ocha-pillar-desc">Canh tác không hóa chất tại các đồi trà cao nguyên Bảo Lộc và Uji (Kyoto), giữ trọn dưỡng chất tự nhiên quý giá.</p>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3 ocha-reveal">
+                    <div class="ocha-pillar-card">
+                        <div class="ocha-pillar-icon">
+                            <i class="fa-solid fa-hand-holding-heart"></i>
+                        </div>
+                        <h4 class="ocha-pillar-title">Hái Trà Thủ Công</h4>
+                        <p class="ocha-pillar-desc">Chỉ tuyển chọn những búp trà "một tôm hai lá" non tơ vào sáng sớm khi sương mai còn đọng trên phiến lá.</p>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3 ocha-reveal">
+                    <div class="ocha-pillar-card">
+                        <div class="ocha-pillar-icon">
+                            <i class="fa-solid fa-mug-saucer"></i>
+                        </div>
+                        <h4 class="ocha-pillar-title">Nghệ Nhân Pha Trà</h4>
+                        <p class="ocha-pillar-desc">Mỗi công thức được ủ trà theo nhiệt độ và thời gian chuẩn xác nhất, hòa quyện hương thơm thanh tao và vị ngọt hậu sâu lắng.</p>
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-6 col-lg-3 ocha-reveal">
+                    <div class="ocha-pillar-card">
+                        <div class="ocha-pillar-icon">
+                            <i class="fa-solid fa-snowflake"></i>
+                        </div>
+                        <h4 class="ocha-pillar-title">Bảo Toàn Độ Tươi</h4>
+                        <p class="ocha-pillar-desc">Đóng gói giữ nhiệt chuẩn lạnh, giao nhanh tận tay trong 30 phút để ly trà luôn giữ trọn vị ngon tinh tế như tại quầy.</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================================================================
+         KHỐI 3: DANH MỤC TRÒN ZEN (CURATED CATEGORIES)
+         ========================================================================= -->
+    <section class="py-5" style="background-color: var(--brand-canvas);">
+        <div class="container-xl py-4">
+            <div class="text-center mb-5 ocha-reveal">
+                <span class="ocha-subheading">Bộ Sưu Tập LumiTea</span>
+                <h2 class="display-6 ocha-heading">Danh Mục Thức Uống Đặc Trưng</h2>
+                <div class="mx-auto mt-2" style="width: 50px; height: 2px; background: var(--brand-accent-text);"></div>
             </div>
 
-            <div class="row row-cols-2 row-cols-lg-4 g-4 text-center">
+            <div class="row row-cols-2 row-cols-md-4 g-4 justify-content-center text-center">
+
+                <div class="col ocha-reveal">
+                    <a href="~/Menu/Index" class="ocha-category-card">
+                        <div class="ocha-category-img-box">
+                            <img src="~/Assets/matcha_da_xay_kem_tuoi.jpg" alt="Matcha & Latte">
+                        </div>
+                        <span class="ocha-category-name">Matcha & Latte</span>
+                        <small class="text-muted">6 sản phẩm</small>
+                    </a>
+                </div>
+
+                <div class="col ocha-reveal">
+                    <a href="~/Menu/Index" class="ocha-category-card">
+                        <div class="ocha-category-img-box">
+                            <img src="~/Assets/o_long_sua_nuong.jpg" alt="Trà Ô Long Thuần Khiết">
+                        </div>
+                        <span class="ocha-category-name">Trà Ô Long</span>
+                        <small class="text-muted">8 sản phẩm</small>
+                    </a>
+                </div>
+
+                <div class="col ocha-reveal">
+                    <a href="~/Menu/Index" class="ocha-category-card">
+                        <div class="ocha-category-img-box">
+                            <img src="~/Assets/tra_sua_chan_chau_duong_den.jpg" alt="Trà Sữa Đậm Vị">
+                        </div>
+                        <span class="ocha-category-name">Trà Sữa Đậm Vị</span>
+                        <small class="text-muted">12 sản phẩm</small>
+                    </a>
+                </div>
+
+                <div class="col ocha-reveal">
+                    <a href="~/Menu/Index" class="ocha-category-card">
+                        <div class="ocha-category-img-box">
+                            <img src="~/Assets/tra_xoai_kim_chese.jpg" alt="Trà Trái Cây Thanh Mát">
+                        </div>
+                        <span class="ocha-category-name">Trà Hoa Quả</span>
+                        <small class="text-muted">9 sản phẩm</small>
+                    </a>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================================================================
+         KHỐI 4: SẢN PHẨM NỔI BẬT (BEST SELLERS - CARD OCHAHOUSE)
+         ========================================================================= -->
+    <section class="py-5" style="background-color: var(--brand-soft);">
+        <div class="container-xl pb-4">
+            <div class="text-center mb-5 ocha-reveal">
+                <span class="ocha-subheading">Nghệ Nhân Tuyển Chọn</span>
+                <h2 class="display-6 ocha-heading">Món Được Yêu Thích Nhất</h2>
+                <p class="text-muted fs-6 mt-1">Những thức uống mang đậm phong vị trà hữu cơ thanh tao được khách hàng say mê</p>
+                <div class="mx-auto mt-2" style="width: 50px; height: 2px; background: var(--brand-accent-text);"></div>
+            </div>
+
+            <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4 text-center">
 
                 <!-- SP 1 -->
-                <div class="col">
-                    <div class="product-card h-100">
+                <div class="col ocha-reveal">
+                    <div class="product-card h-100 d-flex flex-column">
+                        <span class="ocha-badge-pill">Organic</span>
                         <div class="product-img-box">
-                            <img src="~/Assets/o_long_sua_nuong.jpg" alt="Trà Ô Long">
+                            <img src="~/Assets/o_long_sua_nuong.jpg" alt="Trà Ô Long Sữa Nướng">
                         </div>
-                        <h6 class="fw-bold text-dark">Trà Sữa Ô Long Nướng</h6>
-                        <div class="d-flex justify-content-center gap-3 mt-2 fw-bold" style="color: var(--lumitea-primary);">
-                            <span>M: 35.000đ</span>
-                            <span>L: 45.000đ</span>
+                        <h6 class="fw-bold">Trà Sữa Ô Long Nướng</h6>
+                        <div class="d-flex justify-content-center align-items-center gap-1 text-warning small mb-2">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <span class="text-muted ms-1">(5.0)</span>
                         </div>
+                        <div class="product-price-tag mt-auto">
+                            <span>M: 35.000đ</span> &bull; <span>L: 45.000đ</span>
+                        </div>
+                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
+                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        </a>
                     </div>
                 </div>
 
                 <!-- SP 2 -->
-                <div class="col">
-                    <div class="product-card h-100">
+                <div class="col ocha-reveal">
+                    <div class="product-card h-100 d-flex flex-column">
+                        <span class="ocha-badge-pill gold">Best Seller</span>
                         <div class="product-img-box">
-                            <img src="~/Assets/tra_sua_chan_chau_duong_den.jpg" alt="Sữa Tươi">
+                            <img src="~/Assets/tra_sua_chan_chau_duong_den.jpg" alt="Sữa Tươi Trân Châu Đường Đen">
                         </div>
-                        <h6 class="fw-bold text-dark">Sữa Tươi Trân Châu ĐĐ</h6>
-                        <div class="d-flex justify-content-center gap-3 mt-2 fw-bold" style="color: var(--lumitea-primary);">
-                            <span>M: 40.000đ</span>
-                            <span>L: 50.000đ</span>
+                        <h6 class="fw-bold">Sữa Tươi Trân Châu ĐĐ</h6>
+                        <div class="d-flex justify-content-center align-items-center gap-1 text-warning small mb-2">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <span class="text-muted ms-1">(4.9)</span>
                         </div>
+                        <div class="product-price-tag mt-auto">
+                            <span>M: 40.000đ</span> &bull; <span>L: 50.000đ</span>
+                        </div>
+                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
+                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        </a>
                     </div>
                 </div>
 
                 <!-- SP 3 -->
-                <div class="col">
-                    <div class="product-card h-100">
+                <div class="col ocha-reveal">
+                    <div class="product-card h-100 d-flex flex-column">
+                        <span class="ocha-badge-pill">Signature</span>
                         <div class="product-img-box">
-                            <img src="~/Assets/tra_xoai_kim_chese.jpg" alt="Trà Xoài">
+                            <img src="~/Assets/tra_xoai_kim_chese.jpg" alt="Trà Xoài Nhài Kem Cheese">
                         </div>
-                        <h6 class="fw-bold text-dark">Trà Xoài Nhài Kem Cheese</h6>
-                        <div class="d-flex justify-content-center gap-3 mt-2 fw-bold" style="color: var(--lumitea-primary);">
-                            <span>M: 45.000đ</span>
-                            <span>L: 55.000đ</span>
+                        <h6 class="fw-bold">Trà Xoài Nhài Kem Cheese</h6>
+                        <div class="d-flex justify-content-center align-items-center gap-1 text-warning small mb-2">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star-half-stroke"></i>
+                            <span class="text-muted ms-1">(4.8)</span>
                         </div>
+                        <div class="product-price-tag mt-auto">
+                            <span>M: 45.000đ</span> &bull; <span>L: 55.000đ</span>
+                        </div>
+                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
+                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        </a>
                     </div>
                 </div>
 
                 <!-- SP 4 -->
-                <div class="col">
-                    <div class="product-card h-100">
+                <div class="col ocha-reveal">
+                    <div class="product-card h-100 d-flex flex-column">
+                        <span class="ocha-badge-pill">Kyoto Matcha</span>
                         <div class="product-img-box">
-                            <img src="~/Assets/banner3.jpg" alt="Matcha">
-
+                            <img src="~/Assets/banner3.jpg" alt="Matcha Đậu Đỏ Uji">
                         </div>
-                        <h6 class="fw-bold text-dark">Matcha Đậu Đỏ</h6>
-                        <div class="d-flex justify-content-center gap-3 mt-2 fw-bold" style="color: var(--lumitea-primary);">
-                            <span>M: 38.000đ</span>
-                            <span>L: 48.000đ</span>
+                        <h6 class="fw-bold">Matcha Đậu Đỏ Uji</h6>
+                        <div class="d-flex justify-content-center align-items-center gap-1 text-warning small mb-2">
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <i class="fa-solid fa-star"></i>
+                            <span class="text-muted ms-1">(5.0)</span>
                         </div>
+                        <div class="product-price-tag mt-auto">
+                            <span>M: 38.000đ</span> &bull; <span>L: 48.000đ</span>
+                        </div>
+                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
+                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        </a>
                     </div>
                 </div>
 
             </div>
 
-            <div class="text-center mt-5">
-                <a href="~/Menu/Index" class="btn btn-lumi rounded-pill px-5 py-2">
-                    Xem tất cả <i class="fa-solid fa-arrow-right ms-2"></i>
+            <div class="text-center mt-5 ocha-reveal">
+                <a href="~/Menu/Index" class="btn btn-lumi px-5 py-3 rounded-pill">
+                    Xem Toàn Bộ Thực Đơn <i class="fa-solid fa-arrow-right ms-2"></i>
                 </a>
             </div>
         </div>
     </section>
 
-    <!-- KHỐI 4: DẢI BĂNG THỐNG KÊ -->
-    <section class="stats-banner">
-        <div class="container-xl position-relative z-1">
-            <div class="row align-items-center text-center g-4">
-                <div class="col-6 col-md-3">
-                    <h2 class="stats-number">5+</h2>
-                    <p class="fw-bold fs-5 mb-1">Năm hoạt động</p>
-                    <small class="opacity-75">Trên hành trình phục vụ</small>
-                </div>
-                <div class="col-6 col-md-3">
-                    <h2 class="stats-number">16</h2>
-                    <p class="fw-bold fs-5 mb-1">Tỉnh thành</p>
-                    <small class="opacity-75">Có hệ thống cửa hàng</small>
+    <!-- =========================================================================
+         KHỐI 5: CÂU CHUYỆN THƯƠNG HIỆU (BRAND STORY - OCHAHOUSE PHILOSOPHY)
+         ========================================================================= -->
+    <section class="ocha-story-section" id="brandStory">
+        <div class="container-xl py-4">
+            <div class="row align-items-center g-5">
+
+                <!-- Cột trái: Hình ảnh có con dấu đỏ Zen Nhật -->
+                <div class="col-12 col-lg-6 ocha-reveal">
+                    <div class="ocha-story-img-wrapper">
+                        <img src="~/Assets/gioithieu.jpg" alt="Nghệ Nhân Pha Trà LumiTea">
+                        <div class="ocha-zen-seal">
+                            <span>Lumi</span>
+                            <span style="font-size: 11px; letter-spacing: 1px;">TEA 和</span>
+                        </div>
+                    </div>
                 </div>
 
-                <img src="~/Assets/tra_sua_chan_chau_duong_den.jpg" class="stats-center-cup d-none d-lg-block rounded-4" style="object-fit: cover; width: 150px;" alt="Cup">
+                <!-- Cột phải: Triết lý thương hiệu -->
+                <div class="col-12 col-lg-6 ocha-reveal">
+                    <span class="ocha-subheading">Từ Nông Trại Đến Tách Trà</span>
+                    <h2 class="display-5 ocha-heading mb-3">Gìn giữ tinh hoa trà sạch thuần khiết</h2>
 
-                <div class="col-6 col-md-3">
-                    <h2 class="stats-number">60+</h2>
-                    <p class="fw-bold fs-5 mb-1">Cửa hàng</p>
-                    <small class="opacity-75">Trên toàn quốc</small>
+                    <div class="ocha-quote-box">
+                        "Mỗi ngụm trà là một khoảng lặng bình yên, kết nối ta với thiên nhiên và lắng đọng tâm hồn giữa nhịp sống hối hả."
+                    </div>
+
+                    <p class="text-muted fs-6" style="line-height: 1.85;">
+                        Lấy cảm hứng từ văn hóa thưởng trà Zen của Nhật Bản kết hợp cùng nguồn trà cao nguyên màu mỡ Việt Nam,
+                        <strong>LumiTea</strong> ra đời với sứ mệnh mang đến những ly thức uống thanh lành, không hương liệu nhân tạo, không hóa chất bảo quản.
+                    </p>
+                    <p class="text-muted fs-6 mb-4" style="line-height: 1.85;">
+                        Chúng tôi tin rằng, một tách trà ngon không chỉ làm dịu cơn khát, mà còn là liều thuốc chữa lành tinh thần, gieo vào lòng mỗi người niềm lạc quan và sự an yên sâu sắc.
+                    </p>
+
+                    <div class="d-flex gap-3 align-items-center">
+                        <a href="~/Menu/Index" class="btn btn-lumi">
+                            Khám Phá Hành Trình <i class="fa-solid fa-arrow-right ms-2"></i>
+                        </a>
+                        <span class="text-muted small fst-italic">Hơn 5 năm đồng hành cùng người yêu trà</span>
+                    </div>
                 </div>
-                <div class="col-6 col-md-3">
-                    <h2 class="stats-number">1M+</h2>
-                    <p class="fw-bold fs-5 mb-1">Ly trà sữa</p>
-                    <small class="opacity-75">Đã trao đến tay khách hàng</small>
-                </div>
+
             </div>
         </div>
     </section>
 
-    <section class="py-5" style="background-color: var(--lumitea-bg-warm);">
+    <!-- =========================================================================
+         KHỐI 6: DẢI BĂNG THỐNG KÊ (STATS BANNER)
+         ========================================================================= -->
+    <section class="stats-banner">
+        <div class="container-xl position-relative z-1">
+            <div class="row align-items-center text-center g-4">
+
+                <div class="col-6 col-md-3 ocha-reveal">
+                    <h2 class="stats-number">5+</h2>
+                    <p class="fw-bold fs-5 mb-1" style="color: #e5dfd5;">Năm Hoạt Động</p>
+                    <small class="text-white-50">Gìn giữ văn hóa trà hữu cơ</small>
+                </div>
+
+                <div class="col-6 col-md-3 ocha-reveal">
+                    <h2 class="stats-number">100%</h2>
+                    <p class="fw-bold fs-5 mb-1" style="color: #e5dfd5;">Trà Tự Nhiên</p>
+                    <small class="text-white-50">Không chất bảo quản nhân tạo</small>
+                </div>
+
+                <div class="col-6 col-md-3 ocha-reveal">
+                    <h2 class="stats-number">60+</h2>
+                    <p class="fw-bold fs-5 mb-1" style="color: #e5dfd5;">Cửa Hàng Xanh</p>
+                    <small class="text-white-50">Phủ sóng trên toàn quốc</small>
+                </div>
+
+                <div class="col-6 col-md-3 ocha-reveal">
+                    <h2 class="stats-number">1M+</h2>
+                    <p class="fw-bold fs-5 mb-1" style="color: #e5dfd5;">Tách Trà Hạnh Phúc</p>
+                    <small class="text-white-50">Đã trao gửi đến khách hàng</small>
+                </div>
+
+            </div>
+        </div>
+    </section>
+
+    <!-- =========================================================================
+         KHỐI 7: GÓC THƯỞNG TRÀ & KHUYẾN MẠI (EDITORIAL MAGAZINE)
+         ========================================================================= -->
+    <section class="py-5" style="background-color: var(--brand-canvas);">
         <div class="container-xl py-4">
-            <div class="text-center mb-5">
-                <h2 class="display-6 section-title" style="color: #c92127;">TIN TỨC & KHUYẾN MẠI</h2>
+            <div class="text-center mb-5 ocha-reveal">
+                <span class="ocha-subheading">Tin Tức & Trải Nghiệm</span>
+                <h2 class="display-6 ocha-heading">Góc Thưởng Trà & Ưu Đãi</h2>
+                <div class="mx-auto mt-2" style="width: 50px; height: 2px; background: var(--brand-accent-text);"></div>
             </div>
 
             <div class="row g-4">
+
                 <!-- Bài 1: Mua 1 Tặng 1 -->
-                <div class="col-12 col-md-4">
-                    <div class="news-card h-100">
-                        <!-- Bạn nhớ lưu ảnh tương ứng vào thư mục Assets với tên promo_mua1tang1.jpg nhé -->
+                <div class="col-12 col-md-4 ocha-reveal">
+                    <div class="news-card h-100 d-flex flex-column">
                         <img src="~/Assets/banner6.jpg" alt="Mua 1 Tặng 1" class="news-img">
-                        <h5 class="news-title">🎉 Siêu ưu đãi: MUA 1 TẶNG 1 từ 15.07 - 17.07!</h5>
-                        <p class="news-desc">Đánh bay cái nóng mùa hè cùng LumiTea! Duy nhất từ ngày 15.07 đến 17.07, tận hưởng ngay chương trình MUA 1 TẶNG 1[cite: 31]. Rủ ngay hội bạn thân đến cửa hàng để giải nhiệt với các món trà trái cây thanh mát[cite: 31].</p>
-                        <a href="#" class="news-link">Xem tin <i class="fa-solid fa-circle-arrow-right ms-1"></i></a>
+                        <h5 class="news-title">Ưu đãi thanh mát: Mua 1 Tặng 1 tuần lễ Trà Trái Cây</h5>
+                        <p class="news-desc">Đánh thức năng lượng mùa hè cùng bộ sưu tập trà hoa quả nhiệt đới. Tặng ngay 1 ly trà thanh mát khi mua size L.</p>
+                        <a href="~/Menu/Index" class="news-link mt-auto">
+                            Khám phá ưu đãi <i class="fa-solid fa-arrow-right"></i>
+                        </a>
                     </div>
                 </div>
 
                 <!-- Bài 2: Bơ 30% OFF -->
-                <div class="col-12 col-md-4">
-                    <div class="news-card h-100">
+                <div class="col-12 col-md-4 ocha-reveal">
+                    <div class="news-card h-100 d-flex flex-column">
                         <img src="~/Assets/banner2.jpg" alt="Delicious Avocado" class="news-img">
-                        <h5 class="news-title">🥑 Thưởng thức Delicious Avocado - Giảm ngay 30%</h5>
-                        <p class="news-desc">Bạn đã thử siêu phẩm bơ nguyên chất béo ngậy nhà LumiTea chưa? Đặt hàng ngay hôm nay để nhận ưu đãi giảm 30% OFF cho bộ sưu tập Delicious AVOCADO cực hấp dẫn[cite: 32].</p>
-                        <a href="#" class="news-link">Xem tin <i class="fa-solid fa-circle-arrow-right ms-1"></i></a>
+                        <h5 class="news-title">Bơ tươi thượng hạng: Giảm 30% cho dòng sản phẩm Bơ Sáp</h5>
+                        <p class="news-desc">Thưởng thức bơ sáp Đắk Lắk nguyên chất kết hợp cùng lớp kem sữa béo ngậy mịn màng với ưu đãi hấp dẫn.</p>
+                        <a href="~/Menu/Index" class="news-link mt-auto">
+                            Khám phá ưu đãi <i class="fa-solid fa-arrow-right"></i>
+                        </a>
                     </div>
                 </div>
 
                 <!-- Bài 3: Berries 10% OFF -->
-                <div class="col-12 col-md-4">
-                    <div class="news-card h-100">
+                <div class="col-12 col-md-4 ocha-reveal">
+                    <div class="news-card h-100 d-flex flex-column">
                         <img src="~/Assets/banner7.jpg" alt="Berries Special" class="news-img">
-                        <h5 class="news-title">🍓 Berries Special - Ưu đãi giảm 10% sảng khoái</h5>
-                        <p class="news-desc">Bùng nổ vị giác với bộ sưu tập thức uống dâu tây đá xay phủ kem tươi ngọt ngào rực rỡ[cite: 33]. LumiTea dành tặng bạn ưu đãi Discount 10% OFF khi trải nghiệm dòng sản phẩm BERRIES Special trong tháng này[cite: 33].</p>
-                        <a href="#" class="news-link">Xem tin <i class="fa-solid fa-circle-arrow-right ms-1"></i></a>
+                        <h5 class="news-title">Berries Special: Hương dâu ngọt ngào từ xứ lạnh Đà Lạt</h5>
+                        <p class="news-desc">Bùng nổ vị giác với dâu tây tươi mọng nước phủ kem tươi thơm mịn. Giảm 10% cho thành viên trải nghiệm đầu tiên.</p>
+                        <a href="~/Menu/Index" class="news-link mt-auto">
+                            Khám phá ưu đãi <i class="fa-solid fa-arrow-right"></i>
+                        </a>
                     </div>
                 </div>
+
             </div>
         </div>
     </section>
 
-    <!-- KHỐI 6: ĐỊA CHỈ & MAP -->
-    <section class="events py-5" style="background-color: var(--lumitea-bg-warm);">
-        <div class="container-xl pb-4 border-top pt-5" style="border-color: #e2e8f0 !important;">
-            <div class="row justify-content-between align-items-start g-5">
+    <!-- =========================================================================
+         KHỐI 8: KHÔNG GIAN TRÀ QUÁN & BẢN ĐỒ (STORE & MAP)
+         ========================================================================= -->
+    <section class="py-5" style="background-color: var(--brand-soft);">
+        <div class="container-xl pb-4">
+            <div class="row justify-content-between align-items-center g-5">
 
                 <!-- Bản đồ -->
-                <div class="col-12 col-md-6 d-flex flex-column align-items-center">
-                    <h4 class="mb-4 fw-bold text-dark text-uppercase">Hệ Thống Cửa Hàng</h4>
-                    <div class="location w-100 shadow-sm rounded-4 overflow-hidden border border-light">
+                <div class="col-12 col-md-6 ocha-reveal">
+                    <span class="ocha-subheading">Ghé Thăm Chúng Tôi</span>
+                    <h3 class="ocha-heading mb-3">Không Gian Trà Quán LumiTea</h3>
+                    <p class="text-muted small mb-4">Mời bạn ghé lại quán, tìm một góc nhỏ yên bình và thưởng thức những tách trà matcha được pha chế tận tâm.</p>
+                    <div class="location w-100 shadow-sm rounded-4 overflow-hidden border border-light" style="border-radius: 20px !important;">
                         <iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3919.062476696633!2d106.62628141097706!3d10.806526989299586!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x31752be2853ce7cd%3A0x4111b3b3c2aca14a!2zMTQwIMSQLiBMw6ogVHLhu41uZyBU4bqlbiwgVMOieSBUaOG6oW5oLCBUw6JuIFBow7osIFRow6BuaCBwaOG7kSBI4buTIENow60gTWluaCwgVmnhu4d0IE5hbQ!5e0!3m2!1svi!2s!4v1712755905274!5m2!1svi!2s"
-                                class="w-100" height="350" style="border:0;" allowfullscreen="" loading="lazy"></iframe>
+                                class="w-100" height="340" style="border:0;" allowfullscreen="" loading="lazy"></iframe>
                     </div>
                 </div>
 
-                <!-- Banner nhỏ -->
-                <div class="col-12 col-md-6 d-flex flex-column align-items-center">
-                    <h4 class="mb-4 fw-bold text-dark text-uppercase">Khám Phá Menu</h4>
-                    <div class="w-100 shadow-sm rounded-4 overflow-hidden position-relative">
-                        <img src="~/Assets/banner5.jpg" alt="Menu Preview" class="w-100" style="height: 350px; object-fit: cover;">
-                        <div class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center" style="background: rgba(26, 77, 62, 0.5);">
-                            <h2 class="text-white fw-bold text-uppercase mb-3" style="letter-spacing: 2px;">LumiTea Menu</h2>
-                            <a href="~/Menu/Index" class="btn btn-lumi px-4 py-2 rounded-pill shadow-sm">Khám Phá Ngay</a>
+                <!-- Banner menu nhỏ -->
+                <div class="col-12 col-md-6 ocha-reveal">
+                    <span class="ocha-subheading">Đặt Nước Trực Tuyến</span>
+                    <h3 class="ocha-heading mb-3">Thưởng Trà Tại Nhà Tiện Lợi</h3>
+                    <div class="w-100 shadow-sm rounded-4 overflow-hidden position-relative" style="border-radius: 20px !important;">
+                        <img src="~/Assets/banner5.jpg" alt="Menu Preview" class="w-100" style="height: 340px; object-fit: cover;">
+                        <div class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center" style="background: rgba(22, 30, 47, 0.75); backdrop-filter: blur(2px);">
+                            <span class="text-warning text-uppercase small fw-bold letter-spacing-2 mb-2">100% Fresh & Cold</span>
+                            <h2 class="text-white ocha-heading display-6 mb-3">Giao Hàng Trong 30 Phút</h2>
+                            <a href="~/Menu/Index" class="btn btn-lumi px-4 py-2 rounded-pill shadow-sm">Khám Phá Menu Ngay</a>
                         </div>
                     </div>
                 </div>
@@ -648,50 +500,53 @@
         </div>
     </section>
 
+    <!-- =========================================================================
+         KHỐI 9: CHATBOT AI HỖ TRỢ KHÁCH HÀNG
+         ========================================================================= -->
     @if (userRole == "R03")
     {
         <!-- NÚT CHATBOT -->
-        <button type="button" id="chatToggle" class="chat-toggle">
-            <i class="fa-solid fa-comments"></i>
-            <span class="chat-notify"></span>
+        <button type="button" id="chatToggle" class="chat-toggle" title="Trò chuyện cùng trợ lý ảo LumiTea"
+                aria-label="Trò chuyện cùng trợ lý ảo LumiTea" aria-controls="chatWidget" aria-expanded="false">
+            <i class="fa-solid fa-comments" aria-hidden="true"></i>
         </button>
 
         <!-- KHUNG CHAT -->
-        <div id="chatWidget" class="chat-widget">
+        <div id="chatWidget" class="chat-widget" role="region" aria-labelledby="chatTitle">
 
             <!-- HEADER -->
             <div class="chat-widget-header">
                 <div class="d-flex align-items-center gap-2">
-                    <div class="chat-avatar">
+                    <div class="chat-avatar" aria-hidden="true">
                         <i class="fa-solid fa-mug-hot"></i>
                     </div>
 
                     <div>
-                        <div class="fw-bold">LumiTea AI</div>
-                        <small>
-                            <i class="fa-solid fa-circle text-success me-1"></i>
-                            Đang hoạt động
+                        <div id="chatTitle" class="fw-bold" style="font-family: 'Times New Roman', Times, serif; font-size: 18px;">LumiTea Zen Assistant</div>
+                        <small style="font-size: 11px; opacity: 0.9;">
+                            <i class="fa-solid fa-circle text-success me-1" style="font-size: 8px;"></i>
+                            Trợ lý trà hữu cơ sẵn sàng
                         </small>
                     </div>
                 </div>
 
-                <button type="button" id="chatClose" class="chat-close">
-                    <i class="fa-solid fa-xmark"></i>
+                <button type="button" id="chatClose" class="chat-close" aria-label="Đóng cửa sổ chat">
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                 </button>
             </div>
 
             <!-- KHUNG HIỂN THỊ TIN NHẮN -->
-            <div class="chat-widget-body" id="chatBox">
+            <div class="chat-widget-body" id="chatBox" role="log" aria-label="Tin nhắn">
 
                 <!-- TIN NHẮN CHÀO -->
                 <div class="welcome-message">
                     <div class="bot-message-content">
-                        <div class="bot-small-avatar">
+                        <div class="bot-small-avatar" aria-hidden="true">
                             <i class="fa-solid fa-mug-hot"></i>
                         </div>
 
                         <div class="bubble bubble-bot">
-                            Xin chào! Em là trợ lý ảo LumiTea. Em có thể giúp bạn tìm món theo khẩu vị, tra cứu giá và tình trạng món, kiểm tra tình trạng đơn hàng. Bạn cần em hỗ trợ gì nào?
+                            Kính chào quý khách! Em là trợ lý LumiTea. Em có thể tư vấn món trà hữu cơ hợp khẩu vị, tra cứu giá và hỗ trợ tình trạng đơn hàng. Quý khách cần em hỗ trợ gì ạ?
                         </div>
                     </div>
                 </div>
@@ -699,23 +554,21 @@
             </div>
 
             <!-- Ô NHẬP TIN NHẮN -->
-            <div class="chat-widget-footer">
+            <form class="chat-widget-footer" id="chatForm" action="@Url.Action("Ask", "ChatBot")" method="post">
                 <input type="text"
                        id="userMessage"
+                       name="userMessage"
                        class="form-control"
+                       aria-label="Câu hỏi của bạn"
                        placeholder="Nhập câu hỏi của bạn..." />
 
-                <button type="button" id="sendBtn" class="chat-send">
-                    <i class="fa-solid fa-paper-plane"></i>
+                <button type="submit" id="sendBtn" class="chat-send" aria-label="Gửi tin nhắn">
+                    <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>
                 </button>
-            </div>
+            </form>
 
         </div>
-    }
 
-
-    @if (userRole == "R03")
-    {
         <script>
         document.addEventListener("DOMContentLoaded", function () {
 
@@ -723,50 +576,51 @@
             const chatWidget = document.getElementById("chatWidget");
             const chatClose = document.getElementById("chatClose");
             const chatBox = document.getElementById("chatBox");
+            const chatForm = document.getElementById("chatForm");
             const userMessage = document.getElementById("userMessage");
             const sendBtn = document.getElementById("sendBtn");
 
-            // MỞ KHUNG CHAT
-            chatToggle.addEventListener("click", function () {
-                chatWidget.classList.toggle("active");
-
-                if (chatWidget.classList.contains("active")) {
-                    userMessage.focus();
+            function setChatOpen(isOpen) {
+                chatWidget.classList.toggle("active", isOpen);
+                chatToggle.setAttribute("aria-expanded", String(isOpen));
+                if (isOpen) {
+                    const focusTarget = window.matchMedia("(pointer: coarse)").matches ? chatClose : userMessage;
+                    focusTarget.focus({ preventScroll: true });
+                    scrollBottom();
+                } else {
+                    chatToggle.focus({ preventScroll: true });
                 }
-            });
-
-            // ĐÓNG KHUNG CHAT
-            chatClose.addEventListener("click", function () {
-                chatWidget.classList.remove("active");
-            });
-
-            // CUỘN XUỐNG TIN NHẮN CUỐI
-            function scrollBottom() {
-                chatBox.scrollTop = chatBox.scrollHeight;
             }
 
+            chatToggle.addEventListener("click", function () {
+                setChatOpen(!chatWidget.classList.contains("active"));
+            });
+            chatClose.addEventListener("click", () => setChatOpen(false));
+            chatWidget.addEventListener("keydown", function (event) {
+                if (event.key === "Escape") setChatOpen(false);
+            });
+
+            function scrollBottom() {
+                if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+            }
 
             function renderBotText(bubble, message) {
                 const lines = message.split(/\r?\n/);
-
                 lines.forEach((line, index) => {
                     if (index > 0) {
                         bubble.appendChild(document.createElement("br"));
                     }
 
                     const linkMatch = line.match(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/);
-
                     if (linkMatch) {
                         const before = line.substring(0, linkMatch.index);
                         const after = line.substring(linkMatch.index + linkMatch[0].length);
-
                         bubble.appendChild(document.createTextNode(before));
 
                         const link = document.createElement("a");
                         link.href = linkMatch[2];
                         link.textContent = linkMatch[1];
                         link.className = "chat-menu-link";
-
                         bubble.appendChild(link);
                         bubble.appendChild(document.createTextNode(after));
                     } else {
@@ -776,52 +630,41 @@
             }
 
             function addMessage(message, isUser) {
-
+                if (!chatBox) return;
                 const messageDiv = document.createElement("div");
                 messageDiv.className = isUser ? "msg-user" : "msg-bot";
 
                 if (isUser) {
-
                     const bubble = document.createElement("div");
-                    bubble.className = "bubble bubble-bot";
-
+                    bubble.className = "bubble bubble-user";
                     renderBotText(bubble, message);
-
                     messageDiv.appendChild(bubble);
-
                 } else {
-
                     const content = document.createElement("div");
                     content.className = "bot-message-content";
 
                     const avatar = document.createElement("div");
                     avatar.className = "bot-small-avatar";
+                    avatar.setAttribute("aria-hidden", "true");
                     avatar.innerHTML = '<i class="fa-solid fa-mug-hot"></i>';
 
                     const bubble = document.createElement("div");
                     bubble.className = "bubble bubble-bot";
 
-                    // Tách đường dẫn và tạo liên kết có thể nhấn
                     const parts = message.split("/Menu/Index");
-
                     parts.forEach((part, index) => {
-
                         bubble.appendChild(document.createTextNode(part));
-
                         if (index < parts.length - 1) {
-
                             const link = document.createElement("a");
                             link.href = '@Url.Action("Index", "Menu")';
                             link.textContent = "Xem thực đơn";
                             link.className = "chat-menu-link";
-
                             bubble.appendChild(link);
                         }
                     });
 
                     content.appendChild(avatar);
                     content.appendChild(bubble);
-
                     messageDiv.appendChild(content);
                 }
 
@@ -829,19 +672,16 @@
                 scrollBottom();
             }
 
-            // HIỂN THỊ 3 DẤU CHẤM ĐANG NHẬP
             function showTyping() {
-
+                if (!chatBox) return;
                 const typingDiv = document.createElement("div");
                 typingDiv.className = "msg-bot";
                 typingDiv.id = "typingIndicator";
-
                 typingDiv.innerHTML = `
                     <div class="bot-message-content">
-                        <div class="bot-small-avatar">
+                        <div class="bot-small-avatar" aria-hidden="true">
                             <i class="fa-solid fa-mug-hot"></i>
                         </div>
-
                         <div class="typing-bubble">
                             <span class="typing-dot"></span>
                             <span class="typing-dot"></span>
@@ -849,100 +689,53 @@
                         </div>
                     </div>
                 `;
-
                 chatBox.appendChild(typingDiv);
                 scrollBottom();
             }
 
-            // ẨN 3 DẤU CHẤM
             function hideTyping() {
                 const typing = document.getElementById("typingIndicator");
-
-                if (typing) {
-                    typing.remove();
-                }
+                if (typing) typing.remove();
             }
 
-            // GỬI TIN NHẮN
-            async function sendMsg() {
-
+            async function sendMsg(event) {
+                event.preventDefault();
                 const msg = userMessage.value.trim();
+                if (!msg || sendBtn.disabled) return;
 
-                if (!msg || sendBtn.disabled) {
-                    return;
-                }
-
-                // Hiển thị tin nhắn khách hàng
                 addMessage(msg, true);
-
                 userMessage.value = "";
                 sendBtn.disabled = true;
-
-                // Hiện 3 dấu chấm
                 showTyping();
 
                 try {
-
                     const formData = new URLSearchParams();
                     formData.append("userMessage", msg);
 
-                    const response = await fetch('@Url.Action("Ask", "ChatBot")', {
+                    const response = await fetch(chatForm.action, {
                         method: "POST",
-                        headers: {
-                            "Content-Type": "application/x-www-form-urlencoded"
-                        },
+                        headers: { "Content-Type": "application/x-www-form-urlencoded" },
                         body: formData
                     });
 
-                    if (!response.ok) {
-                        throw new Error("HTTP Error: " + response.status);
-                    }
-
+                    if (!response.ok) throw new Error("HTTP Error: " + response.status);
                     const res = await response.json();
-
-                    // Ẩn dấu chấm khi AI trả lời xong
                     hideTyping();
-
-                    addMessage(
-                        res.reply || "Em chưa thể xử lý câu hỏi này.",
-                        false
-                    );
-
-                }
-                catch (error) {
-
+                    addMessage(res.reply || "Dạ, em chưa thể xử lý câu hỏi này.", false);
+                } catch (error) {
                     console.error("Chatbot error:", error);
-
                     hideTyping();
-
-                    addMessage(
-                        "Xin lỗi! Hiện tại em chưa thể kết nối đến hệ thống. Bạn thử lại sau nhé!",
-                        false
-                    );
-
-                }
-                finally {
-
+                    addMessage("Xin lỗi quý khách! Hiện tại kết nối đang gián đoạn, quý khách vui lòng thử lại sau ạ.", false);
+                } finally {
                     sendBtn.disabled = false;
-                    userMessage.focus();
-
+                    if (document.activeElement === document.body && chatWidget.classList.contains("active")) {
+                        userMessage.focus({ preventScroll: true });
+                    }
                 }
             }
 
-            // CLICK NÚT GỬI
-            sendBtn.addEventListener("click", sendMsg);
-
-            // NHẤN ENTER ĐỂ GỬI
-            userMessage.addEventListener("keydown", function (e) {
-                if (e.key === "Enter") {
-                    e.preventDefault();
-                    sendMsg();
-                }
-            });
-
+            chatForm.addEventListener("submit", sendMsg);
         });
         </script>
     }
-
-
-
+</div>

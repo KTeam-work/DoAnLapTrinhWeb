@@ -1,245 +1,168 @@
-﻿@using DoAnLapTrinhWeb.Models
 @{
-    // Lấy Role và Tên hiển thị từ Session
-    string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
-    bool isAdmin = (userRole == "R01" || userRole.Equals("Admin", StringComparison.OrdinalIgnoreCase));
-    string displayName = Session["FullName"]?.ToString() ?? (Session["Username"]?.ToString() ?? "Quản trị viên");
+    string role = (Session["UserRole"]?.ToString() ?? "").Trim();
+    bool isStaff = Equals((object)Page.IsStaffWorkspace, true) || role == "R02";
+    string roleName = isStaff ? "Nhân viên" : "Quản trị";
+    string startPage = isStaff ? "Shift" : "Dashboard";
+    string displayName = Session["FullName"]?.ToString() ?? Session["Username"]?.ToString() ?? roleName;
+    string controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    string action = ViewContext.RouteData.Values["action"]?.ToString();
+    bool isPos = controller == "Order" && action == "POS";
+    bool isStoreHome = controller == "Home" && action == "Index";
 }
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-
-    <title>@ViewData["Title"] - LumiTea Quản Trị</title>
-
-    <!-- Bootstrap 5 CSS -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] - LumiTea @roleName</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
-
-    <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
-
-    <!-- Google Font -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-    <!-- CSS GỐC CHO NAVBAR XANH RÊU + LOGO TRÒN TRẮNG Ở GIỮA -->
-    <link rel="stylesheet" href="~/Css/styleNavbar.css" />
+    <link rel="stylesheet" href="~/Css/StyleStorefront.css" />
+    <link rel="stylesheet" href="~/Css/StyleWorkspace.css" />
 </head>
 
-<body>
-
-    <!-- =====================================================
-         NAVBAR QUẢN TRỊ XANH RÊU - LOGO TRẮNG Ở GIỮA
-    ====================================================== -->
-    <nav class="admin-navbar">
-        <div class="navbar-inner">
-
-            <!-- ==================== MENU BÊN TRÁI ==================== -->
-            <div class="menu-side left">
-                <div class="main-menu">
-
-                    <!-- DASHBOARD -->
-                    <div class="menu-item">
-                        <a href="@Url.Action("Index", "Dashboard")" class="menu-link">
-                            <i class="bi bi-speedometer2"></i>
-                            <span>Dashboard</span>
-                        </a>
-                    </div>
-
-                    <!-- SẢN PHẨM & MENU (DÀNH CHO ADMIN) -->
-                    <div class="menu-item">
-                        <a href="#" class="menu-link">
-                            <i class="bi bi-cup-hot"></i>
-                            <span>Sản phẩm</span>
-                            <i class="bi bi-chevron-down arrow"></i>
-                        </a>
-                        <div class="dropdown-menu-custom">
-                            <div class="dropdown-title">Sản phẩm & Đồ uống</div>
-                            <a href="@Url.Action("Index", "Product")" class="dropdown-link">
-                                <i class="bi bi-grid"></i> Danh sách món
-                            </a>
-                            <a href="@Url.Action("Index", "Category")" class="dropdown-link">
-                                <i class="bi bi-tags"></i> Danh mục
-                            </a>
-                            <a href="@Url.Action("Index", "Size")" class="dropdown-link">
-                                <i class="bi bi-arrows-angle-expand"></i> Size sản phẩm
-                            </a>
-                            <a href="@Url.Action("Index", "Topping")" class="dropdown-link">
-                                <i class="bi bi-plus-circle"></i> Topping
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- ĐƠN HÀNG -->
-                    <div class="menu-item">
-                        <a href="#" class="menu-link">
-                            <i class="bi bi-receipt"></i>
-                            <span>Đơn hàng</span>
-                            <i class="bi bi-chevron-down arrow"></i>
-                        </a>
-                        <div class="dropdown-menu-custom">
-                            <div class="dropdown-title">Đơn hàng</div>
-                            <a href="@Url.Action("POS", "Order")" class="dropdown-link fw-bold text-success">
-                                <i class="bi bi-pc-display-horizontal"></i> Bán hàng tại quầy
-                            </a>
-                            <a href="@Url.Action("Index", "Order")" class="dropdown-link">
-                                <i class="bi bi-receipt"></i> Tất cả đơn hàng
-                            </a>
-                            <a href="@Url.Action("Index", "Order", new { status = "Pending" })" class="dropdown-link">
-                                <i class="bi bi-hourglass-split"></i> Đơn cần xử lý
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- KHÁCH HÀNG -->
-                    <div class="menu-item">
-                        <a href="#" class="menu-link">
-                            <i class="bi bi-people"></i>
-                            <span>Khách hàng</span>
-                            <i class="bi bi-chevron-down arrow"></i>
-                        </a>
-                        <div class="dropdown-menu-custom">
-                            <div class="dropdown-title">Khách hàng</div>
-                            <a href="@Url.Action("Index", "Customer")" class="dropdown-link">
-                                <i class="bi bi-person-lines-fill"></i> Danh sách khách hàng
-                            </a>
-                            <a href="@Url.Action("Index", "Review")" class="dropdown-link">
-                                <i class="bi bi-star"></i> Đánh giá sản phẩm
-                            </a>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
-            <!-- ==================== KHỐI LOGO TRẮNG Ở CHÍNH GIỮA ==================== -->
-            <a href="@Url.Action("Index", "Dashboard")" class="brand">
-                <div class="brand-icon">
-                    <i class="bi bi-cup-hot-fill"></i>
-                </div>
-                <div class="brand-text">
-                    <span class="brand-name">LumiTea</span>
-                    <span class="brand-sub">Quản Trị</span>
-                </div>
+<body class="workspace">
+    <nav class="workspace-nav navbar navbar-expand-xl" aria-label="Điều hướng công việc">
+        <div class="workspace-nav-inner">
+            <a class="workspace-brand" href="@Url.Action("Index", startPage)">
+                <span><strong>LumiTea</strong><small>@roleName</small></span>
             </a>
 
-            <!-- ==================== MENU BÊN PHẢI ==================== -->
-            <div class="menu-side right">
-                <div class="main-menu">
-
-                    <!-- KHO NGUYÊN LIỆU -->
-                    <div class="menu-item">
-                        <a href="#" class="menu-link">
-                            <i class="bi bi-box-seam"></i>
-                            <span>Kho</span>
-                            <i class="bi bi-chevron-down arrow"></i>
-                        </a>
-                        <div class="dropdown-menu-custom">
-                            <div class="dropdown-title">Quản lý kho</div>
-                            <a href="@Url.Action("Index", "Inventory")" class="dropdown-link">
-                                <i class="bi bi-arrow-left-right"></i> Nhập / Xuất kho
-                            </a>
-                            <a href="@Url.Action("Index", "Ingredient")" class="dropdown-link">
-                                <i class="bi bi-box"></i> Nguyên liệu
-                            </a>
-                            <a href="@Url.Action("Index", "Recipe")" class="dropdown-link">
-                                <i class="bi bi-journal-text"></i> Công thức pha chế
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- KHUYẾN MÃI -->
-                    <div class="menu-item">
-                        <a href="#" class="menu-link">
-                            <i class="bi bi-ticket-perforated"></i>
-                            <span>Khuyến mãi</span>
-                            <i class="bi bi-chevron-down arrow"></i>
-                        </a>
-                        <div class="dropdown-menu-custom">
-                            <div class="dropdown-title">Khuyến mãi</div>
-                            <a href="@Url.Action("Index", "Voucher")" class="dropdown-link">
-                                <i class="bi bi-ticket"></i> Quản lý Voucher
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- HỆ THỐNG / VẬN HÀNH -->
-                    <div class="menu-item">
-                        <a href="#" class="menu-link">
-                            <i class="bi bi-gear"></i>
-                            <span>Hệ thống</span>
-                            <i class="bi bi-chevron-down arrow"></i>
-                        </a>
-                        <div class="dropdown-menu-custom">
-                            <div class="dropdown-title">Vận hành</div>
-                            <a href="@Url.Action("Index", "Shift")" class="dropdown-link">
-                                <i class="bi bi-calendar2-check"></i> Ca làm việc
-                            </a>
-                            <a href="@Url.Action("Index", "Employee")" class="dropdown-link">
-                                <i class="bi bi-person-badge"></i> Quản lý Nhân sự
-                            </a>
-                            <a href="@Url.Action("Index", "Statistics")" class="dropdown-link">
-                                <i class="bi bi-bar-chart-line"></i> Báo cáo thống kê
-                            </a>
-                        </div>
-                    </div>
-
-                    <!-- KHU VỰC TÀI KHOẢN ADMIN (AVATAR VÀNG HOẶC ĐỎ) -->
-                    <div class="navbar-right">
-                        <div class="notification">
-                            <i class="bi bi-bell"></i>
-                            <span class="notification-badge">3</span>
-                        </div>
-
-                        <div class="account dropdown">
-                            <div class="d-flex align-items-center" data-bs-toggle="dropdown" style="cursor: pointer;">
-                                <div class="avatar" style="background-color: #f1b44c; color: #1e1e2d; font-weight: 700;">
-                                    AD
-                                </div>
-                                <div class="account-info ms-2">
-                                    <div class="account-name">@displayName</div>
-                                    <div class="account-role">Quản trị viên</div>
-                                </div>
-                                <i class="bi bi-chevron-down account-arrow ms-2"></i>
-                            </div>
-
-                            <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2">
-                                <li>
-                                    <a class="dropdown-item py-2" href="@Url.Action("Index", "Profile")">
-                                        <i class="bi bi-person me-2"></i> Hồ sơ cá nhân
-                                    </a>
-                                </li>
-                                <li>
-                                    <a class="dropdown-item py-2" href="@Url.Action("ChangePassword", "Profile")">
-                                        <i class="bi bi-key me-2"></i> Đổi mật khẩu
-                                    </a>
-                                </li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li>
-                                    <a class="dropdown-item py-2 text-danger" href="@Url.Action("Logout", "Account")">
-                                        <i class="bi bi-box-arrow-right me-2"></i> Đăng xuất
-                                    </a>
-                                </li>
-                            </ul>
-                        </div>
-                    </div>
-
+            <div class="workspace-tools">
+                @Html.Partial("_NotificationDropdown")
+                <div class="dropdown workspace-account">
+                    <button class="workspace-account-button" id="workspaceAccount" type="button"
+                            data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tài khoản của @displayName">
+                        <span class="workspace-avatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span>
+                        <span class="workspace-account-name">@displayName</span>
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="workspaceAccount">
+                        <li><a class="dropdown-item" href="@Url.Action("Index", "Profile")"><i class="bi bi-person" aria-hidden="true"></i> Hồ sơ cá nhân</a></li>
+                        <li><a class="dropdown-item" href="@Url.Action("ChangePassword", "Profile")"><i class="bi bi-key" aria-hidden="true"></i> Đổi mật khẩu</a></li>
+                        <li><a class="dropdown-item" href="@Url.Action("Index", "Home")"><i class="bi bi-shop" aria-hidden="true"></i> Xem trang chủ cửa hàng</a></li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <form method="post" action="@Url.Action("Logout", "Account")">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Đăng xuất</button>
+                            </form>
+                        </li>
+                    </ul>
                 </div>
+                <button class="workspace-menu-toggle navbar-toggler" type="button" data-bs-toggle="collapse"
+                        data-bs-target="#workspaceMenu" aria-controls="workspaceMenu" aria-expanded="false" aria-label="Mở menu công việc">
+                    <i class="bi bi-list" aria-hidden="true"></i>
+                </button>
             </div>
 
+            <div class="workspace-menu collapse navbar-collapse" id="workspaceMenu">
+                @if (isStaff)
+                {
+                    <div class="dropdown">
+                        <button type="button" class="workspace-link dropdown-toggle @(controller == "Shift" ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-calendar2-check" aria-hidden="true"></i> Ca làm
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li>@NavItem("Chấm công", "Shift", "Index", controller, action)</li>
+                            <li>@NavItem("Lịch làm việc", "Shift", "Schedule", controller, action)</li>
+                        </ul>
+                    </div>
+                    <a class="workspace-link" href="@Url.Action("POS", "Order")" aria-current="@(isPos ? "page" : null)">
+                        <i class="bi bi-shop-window" aria-hidden="true"></i> Bán tại quầy
+                    </a>
+                }
+                else
+                {
+                    <a class="workspace-link" href="@Url.Action("Index", "Dashboard")" aria-current="@(controller == "Dashboard" ? "page" : null)">
+                        <i class="bi bi-grid-1x2" aria-hidden="true"></i> Tổng quan
+                    </a>
+                    <div class="dropdown">
+                        <button type="button" class="workspace-link dropdown-toggle @(new[] { "Product", "Category", "Size", "Topping" }.Contains(controller) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-cup-straw" aria-hidden="true"></i> Sản phẩm
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li>@NavItem("Danh sách món", "Product", "Index", controller, action)</li>
+                            <li>@NavItem("Danh mục", "Category", "Index", controller, action)</li>
+                            <li>@NavItem("Size sản phẩm", "Size", "Index", controller, action)</li>
+                            <li>@NavItem("Topping", "Topping", "Index", controller, action)</li>
+                        </ul>
+                    </div>
+                }
+
+                <div class="dropdown">
+                    <button type="button" class="workspace-link dropdown-toggle @(controller == "Order" && (!isStaff || !isPos) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-receipt" aria-hidden="true"></i> Đơn hàng
+                    </button>
+                    <ul class="dropdown-menu">
+                        @if (!isStaff)
+                        {
+                            <li>@NavItem("Bán tại quầy", "Order", "POS", controller, action)</li>
+                        }
+                        <li>@NavItem("Tất cả đơn hàng", "Order", "Index", Request.QueryString["status"] == "Pending" ? null : controller, action)</li>
+                        <li><a class="dropdown-item" href="@Url.Action("Index", "Order", new { status = "Pending" })" aria-current="@(controller == "Order" && action == "Index" && Request.QueryString["status"] == "Pending" ? "page" : null)">Đơn cần xử lý</a></li>
+                    </ul>
+                </div>
+
+                <div class="dropdown">
+                    <button type="button" class="workspace-link dropdown-toggle @(new[] { "Inventory", "Ingredient", "Recipe" }.Contains(controller) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-box-seam" aria-hidden="true"></i> Kho
+                    </button>
+                    <ul class="dropdown-menu">
+                        <li>@NavItem("Nhập / xuất kho", "Inventory", "Index", controller, action)</li>
+                        <li>@NavItem("Nguyên liệu", "Ingredient", "Index", controller, action)</li>
+                        @if (!isStaff)
+                        {
+                            <li>@NavItem("Công thức pha chế", "Recipe", "Index", controller, action)</li>
+                        }
+                    </ul>
+                </div>
+
+                @if (isStaff)
+                {
+                    <a class="workspace-link" href="@Url.Action("Index", "Customer")" aria-current="@(controller == "Customer" ? "page" : null)">
+                        <i class="bi bi-people" aria-hidden="true"></i> Khách hàng
+                    </a>
+                }
+                else
+                {
+                    <div class="dropdown">
+                        <button type="button" class="workspace-link dropdown-toggle @(new[] { "Customer", "Review", "Voucher" }.Contains(controller) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-people" aria-hidden="true"></i> Khách hàng
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li>@NavItem("Danh sách khách hàng", "Customer", "Index", controller, action)</li>
+                            <li>@NavItem("Đánh giá sản phẩm", "Review", "Index", controller, action)</li>
+                            <li>@NavItem("Quản lý voucher", "Voucher", "Index", controller, action)</li>
+                        </ul>
+                    </div>
+                    <div class="dropdown">
+                        <button type="button" class="workspace-link dropdown-toggle @(controller == "Shift" || controller == "Employee" ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-gear" aria-hidden="true"></i> Vận hành
+                        </button>
+                        <ul class="dropdown-menu">
+                            <li>@NavItem("Chấm công", "Shift", "Index", controller, action)</li>
+                            <li>@NavItem("Bảng phân ca", "Shift", "Schedule", controller, action)</li>
+                            <li>@NavItem("Quản lý nhân sự", "Employee", "Index", controller, action)</li>
+                        </ul>
+                    </div>
+                }
+            </div>
         </div>
     </nav>
 
-    <!-- =====================================================
-         NỘI DUNG CHÍNH CÁC VIEW CON
-    ====================================================== -->
-    <main class="p-0">
+    <main class="@(isStoreHome ? "" : "workspace-main")">
         @RenderBody()
     </main>
 
-    <!-- Bootstrap 5 Bundle JS -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
+
+@helper NavItem(string label, string targetController, string targetAction, string controller, string action)
+{
+    <a class="dropdown-item" href="@Url.Action(targetAction, targetController)" aria-current="@(controller == targetController && action == targetAction ? "page" : null)">@label</a>
+}

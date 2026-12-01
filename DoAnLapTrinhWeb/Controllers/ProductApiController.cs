@@ -1,4 +1,5 @@
 ﻿using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 using System;
 using System.Collections.Generic;
 using System.Data.Entity;
@@ -116,7 +117,7 @@ namespace DoAnLapTrinhWeb.Controllers
         [Route("")]
         public IHttpActionResult CreateProduct([FromBody] Product prod)
         {
-            if (prod == null || string.IsNullOrWhiteSpace(prod.name))
+            if (prod == null || string.IsNullOrWhiteSpace(prod.name) || !ModelState.IsValid)
             {
                 return BadRequest("Dữ liệu sản phẩm không hợp lệ.");
             }
@@ -135,7 +136,13 @@ namespace DoAnLapTrinhWeb.Controllers
                     prod.product_id = "SP" + nextNum.ToString("D7");
                 }
 
-                if (string.IsNullOrEmpty(prod.status)) prod.status = "Đang bán";
+                var sizes = prod.ProductSizes ?? new List<ProductSize>();
+                prod.status = string.IsNullOrWhiteSpace(prod.status) ? "Available" : prod.status.Trim();
+                if ((prod.status != "Available" && prod.status != "Unavailable") || !OrderRules.ValidPrice(prod.base_price) ||
+                    sizes.Any(s => s == null || !OrderRules.ValidPrice(s.price_add)))
+                    return BadRequest("Trạng thái hoặc giá sản phẩm không hợp lệ.");
+                if (prod.status == "Available" && !sizes.Any(s => s.status == "Active"))
+                    return BadRequest("Sản phẩm đang bán cần ít nhất một size đang sử dụng.");
 
                 db.Products.Add(prod);
                 db.SaveChanges();
@@ -155,19 +162,24 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             if (string.IsNullOrEmpty(id) || prod == null) return BadRequest("Dữ liệu không hợp lệ.");
 
-            string trimmedId = id.Trim();
-            var existingProd = db.Products.FirstOrDefault(p => p.product_id.Trim() == trimmedId);
-            if (existingProd == null) return NotFound();
-
+            using (var transaction = db.Database.BeginTransaction())
             try
             {
+                var existingProd = OrderRules.LockProduct(db, id.Trim());
+                if (existingProd == null) return NotFound();
+                var status = prod.status?.Trim() ?? existingProd.status;
+                if (status != "Available" && status != "Unavailable") return BadRequest("Trạng thái sản phẩm không hợp lệ.");
+                if (status == "Available" && !db.ProductSizes.Any(s => s.product_id == existingProd.product_id && s.status == "Active"))
+                    return BadRequest("Sản phẩm đang bán cần ít nhất một size đang sử dụng.");
+
                 existingProd.name = !string.IsNullOrWhiteSpace(prod.name) ? prod.name.Trim() : existingProd.name;
                 existingProd.category_id = !string.IsNullOrEmpty(prod.category_id) ? prod.category_id : existingProd.category_id;
                 existingProd.description = prod.description ?? existingProd.description;
-                existingProd.status = prod.status ?? existingProd.status;
+                existingProd.status = status;
 
                 db.Entry(existingProd).State = EntityState.Modified;
                 db.SaveChanges();
+                transaction.Commit();
 
                 return Ok(new { success = true, message = "Cập nhật sản phẩm thành công!" });
             }

@@ -376,7 +376,10 @@
                     <div class="title">Phiên đăng nhập</div>
                     <div class="desc">Đăng xuất khỏi hệ thống quản trị</div>
                 </div>
-                <a href="@Url.Action("Logout", "Account")" class="btn-link-action" style="color: #c62828;">Đăng xuất</a>
+                <form method="post" action="@Url.Action("Logout", "Account")" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn-link-action border-0 bg-transparent" style="color: #c62828;">Đăng xuất</button>
+                </form>
             </div>
 
             <div class="sec-item">
