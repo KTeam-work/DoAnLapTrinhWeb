@@ -1,4 +1,5 @@
 ﻿@model DoAnLapTrinhWeb.Models.Customer
+@using DoAnLapTrinhWeb.Services
 
 @{
     ViewBag.Title = "Hồ sơ Khách hàng - " + (Model?.full_name ?? "Chi tiết");
@@ -8,11 +9,15 @@
     decimal totalSpent = orders.Where(o => o.status == "Completed").Sum(o => (decimal?)o.total_amount) ?? 0;
     string rank = (Model?.loyalty_point >= 1000 || totalSpent >= 10000000) ? "VIP" : ((Model?.loyalty_point >= 500 || totalSpent >= 5000000) ? "Gold" : "Standard");
     bool isLocked = Model?.User != null && Model.User.status == "Locked";
+    bool invitationPending = ViewBag.InvitationPending == true;
+    bool canSendInvitation = Model.User == null || (invitationPending && Model.User.status == "Active");
+    bool canChangeLock = canManageCustomer && Model?.User?.role_id?.Trim() == "R03" &&
+        (isLocked || Model.User.status == "Active");
 
     string initials = "KH";
     if (!string.IsNullOrWhiteSpace(Model?.full_name))
     {
-        var parts = Model.full_name.Trim().Split(' ');
+        var parts = Model.full_name.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         initials = parts.Length > 1 ? (parts[parts.Length - 2][0].ToString() + parts[parts.Length - 1][0].ToString()).ToUpper() : parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpper();
     }
 }
@@ -40,16 +45,21 @@
             <button class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#editProfileModal">
                 <i class="fa-solid fa-pen-to-square me-1"></i> Sửa thông tin
             </button>
-            @if (canManageCustomer)
+            @if (canChangeLock)
             {
-                <button class="btn btn-sm btn-outline-warning text-dark rounded-3 px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#giftVoucherModal">
-                    <i class="fa-solid fa-gift me-1 text-danger"></i> Tặng Voucher
+                <button type="button" class="btn btn-sm @(isLocked ? "btn-outline-success" : "btn-outline-danger") rounded-3 px-3 fw-semibold"
+                        data-customer-lock-url="@Url.Action("ToggleLock", "Customer")"
+                        data-customer-id="@Model.customer_id.Trim()" data-lock-customer="@(isLocked ? "false" : "true")">
+                    <i class="fa-solid @(isLocked ? "fa-lock-open" : "fa-user-lock") me-1"></i> @(isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản")
                 </button>
             }
-            @if (canManageCustomer && Model.User != null)
+            @if (canSendInvitation)
             {
-                <button class="btn btn-sm @(isLocked ? "btn-outline-success" : "btn-outline-danger") rounded-3 px-3 fw-semibold" id="btnToggleLock" onclick="toggleLockCustomer('@Model.customer_id.Trim()')">
-                    <i class="fa-solid @(isLocked ? "fa-lock-open" : "fa-user-lock") me-1"></i> @(isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản")
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold"
+                        data-customer-invite-url="@Url.Action("SendAccountInvitation", "Customer")"
+                        data-customer-id="@Model.customer_id.Trim()">
+                    <i class="fa-solid fa-envelope me-1" aria-hidden="true"></i>
+                    @(invitationPending ? "Gửi lại email đặt mật khẩu" : "Tạo tài khoản và gửi email")
                 </button>
             }
         </div>
@@ -67,6 +77,14 @@
                 </div>
                 <h5 class="fw-bold text-dark mb-1">@Model.full_name</h5>
                 <p class="text-muted small mb-3">Thành viên từ @Model.created_at.ToString("dd/MM/yyyy")</p>
+                @if (Model.User != null)
+                {
+                    <p class="small mb-2">Tên đăng nhập <strong>@Model.User.username</strong></p>
+                    if (invitationPending)
+                    {
+                        <p class="small text-muted mb-2">Chờ đặt mật khẩu</p>
+                    }
+                }
 
                 <span class="badge @(rank == "VIP" ? "bg-warning text-dark" : (rank == "Gold" ? "bg-info text-dark" : "bg-light text-secondary border")) px-3 py-2 rounded-pill fw-semibold small d-inline-flex align-items-center gap-1">
                     <i class="fa-solid fa-crown @(rank == "VIP" ? "text-danger" : "text-warning")"></i> @rank Tier Member
@@ -129,8 +147,8 @@
                 </div>
                 <div class="col-4">
                     <div class="p-3 border rounded-4 shadow-sm bg-white text-center text-sm-start">
-                        <span class="text-muted small d-block mb-1">Voucher sở hữu</span>
-                        <h4 class="fw-bold text-success mb-0 fs-5 fs-sm-4">@(Model.CustomerVouchers?.Count(v => v.status == "Unused") ?? 0) mã</h4>
+                        <span class="text-muted small d-block mb-1">Voucher đang áp dụng</span>
+                        <h4 class="fw-bold text-success mb-0 fs-5 fs-sm-4">@ViewBag.ActiveVoucherCount mã</h4>
                     </div>
                 </div>
             </div>
@@ -283,148 +301,79 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body py-3">
-                <form id="formEditProfile">
+                <form id="formEditProfile" onsubmit="event.preventDefault(); saveProfileAjax();">
                     <input type="hidden" id="editCustomerId" value="@Model.customer_id.Trim()" />
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Họ và tên <span class="text-danger">*</span></label>
-                        <input type="text" id="editFullName" class="form-control rounded-3" value="@Model.full_name" required />
+                        <input type="text" id="editFullName" class="form-control rounded-3" value="@Model.full_name" maxlength="100" required />
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold">Số điện thoại</label>
-                        <input type="text" id="editPhone" class="form-control rounded-3" value="@Model.phone" />
+                        <label for="editPhone" class="form-label small fw-semibold">Số điện thoại <span class="text-danger">*</span></label>
+                        <input type="tel" id="editPhone" class="form-control rounded-3" value="@Model.phone" inputmode="numeric"
+                               maxlength="@CustomerPhone.Length" pattern="@CustomerPhone.Pattern" title="@CustomerPhone.FormatError" required />
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold">Email</label>
-                        <input type="email" id="editEmail" class="form-control rounded-3" value="@Model.email" />
+                        <label for="editEmail" class="form-label small fw-semibold">
+                            @(invitationPending ? "Email đăng nhập *" : "Email liên hệ")
+                        </label>
+                        <input type="email" id="editEmail" class="form-control rounded-3" value="@Model.email"
+                               maxlength="@AccountEmailAddress.MaxLength" pattern="@AccountEmailAddress.Pattern"
+                               title="@AccountEmailAddress.FormatError" required="@invitationPending" />
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Ngày sinh</label>
-                        <input type="date" id="editBirthday" class="form-control rounded-3" value="@(Model.birthday.HasValue ? Model.birthday.Value.ToString("yyyy-MM-dd") : "")" />
+                        <input type="date" id="editBirthday" class="form-control rounded-3" value="@(Model.birthday.HasValue ? Model.birthday.Value.ToString("yyyy-MM-dd") : "")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
                     </div>
                 </form>
             </div>
             <div class="modal-footer border-top-0 pt-0">
                 <button type="button" class="btn btn-light rounded-3 px-3" data-bs-dismiss="modal">Hủy</button>
-                <button type="button" class="btn btn-primary rounded-3 px-3" onclick="saveProfileAjax()">Lưu thay đổi</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- MODAL TẶNG VOUCHER -->
-<div class="modal fade" id="giftVoucherModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 rounded-4 shadow">
-            <div class="modal-header border-bottom-0 pb-0">
-                <h5 class="modal-title fw-bold text-dark"><i class="fa-solid fa-gift text-danger me-2"></i>Tặng Voucher Tri Ân</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body py-3">
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Chọn mã voucher muốn tặng</label>
-                    <select class="form-select rounded-3" id="selectGiftVoucherId">
-                        <option value="">-- Đang nạp danh sách voucher --</option>
-                    </select>
-                </div>
-            </div>
-            <div class="modal-footer border-top-0 pt-0">
-                <button type="button" class="btn btn-light rounded-3 px-3" data-bs-dismiss="modal">Đóng</button>
-                <button type="button" class="btn btn-warning rounded-3 px-3 fw-bold text-dark" onclick="sendGiftVoucherAjax('@Model.customer_id.Trim()')">
-                    Xác nhận tặng
-                </button>
+                <button type="submit" form="formEditProfile" id="saveCustomerProfile" class="btn btn-primary rounded-3 px-3">Lưu thay đổi</button>
             </div>
         </div>
     </div>
 </div>
 
 <!-- JQuery & Scripts -->
+<div id="customerActionToken" hidden>@Html.AntiForgeryToken()</div>
+<script src="~/Scripts/CustomerAccountActions.js"></script>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
-    $(document).ready(function () {
-        loadAvailableVouchers();
-    });
+    // 1. Tặng điểm thưởng nhanh
+    async function addPointsAjax(customerId, points) {
+        if (!await AppDialog.confirm(`Xác nhận cộng ${points} điểm thưởng cho khách hàng này?`)) return;
 
-    // 1. Tải danh sách Voucher còn hiệu lực để đưa vào modal tặng
-    function loadAvailableVouchers() {
-        $.getJSON('@Url.Action("GetActiveVouchers", "Customer")', function (res) {
-            if (res.success && res.data.length > 0) {
-                let html = '<option value="">-- Chọn mã voucher --</option>';
-                res.data.forEach(v => {
-                    html += `<option value="${v.id}">${v.code} - ${v.desc}</option>`;
-                });
-                $('#selectGiftVoucherId').html(html);
-            } else {
-                $('#selectGiftVoucherId').html('<option value="">Chưa có voucher khả dụng</option>');
-            }
-        });
-    }
-
-    // 2. Tặng điểm thưởng nhanh
-    function addPointsAjax(customerId, points) {
-        if (!confirm(`Xác nhận cộng ${points} điểm thưởng cho khách hàng này?`)) return;
-
-        $.post('@Url.Action("AddLoyaltyPoints", "Customer")', { customerId: customerId, points: points }, function (res) {
+        $.post('@Url.Action("AddLoyaltyPoints", "Customer")', { customerId: customerId, points: points }, async function (res) {
             if (res.success) {
-                alert(res.message);
+                await AppDialog.show(res.message, 'success');
                 location.reload();
             } else {
-                alert(res.message);
+                AppDialog.show(res.message);
             }
         });
     }
 
-    // 3. Khóa / Mở khóa tài khoản liên kết
-    function toggleLockCustomer(customerId) {
-        if (!confirm("Bạn có chắc chắn muốn thay đổi trạng thái khóa/mở khóa tài khoản khách hàng này?")) return;
-
-        $.post('@Url.Action("ToggleLock", "Customer")', { customerId: customerId }, function (res) {
-            if (res.success) {
-                alert(res.message);
-                location.reload();
-            } else {
-                alert(res.message);
-            }
-        });
+    // 2. Lưu sửa thông tin khách hàng
+    async function saveProfileAjax() {
+        const button = document.getElementById('saveCustomerProfile');
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            const res = await $.post('@Url.Action("UpdateProfile", "Customer")', {
+                __RequestVerificationToken: $('#customerActionToken input').val(),
+                customerId: $('#editCustomerId').val(),
+                fullName: $('#editFullName').val().trim(),
+                phone: $('#editPhone').val().trim(),
+                email: $('#editEmail').val().trim(),
+                birthday: $('#editBirthday').val()
+            });
+            await AppDialog.show(res.message, res.success ? 'success' : 'error');
+            if (res.success) location.reload();
+        } catch {
+            await AppDialog.show("Không thể lưu hồ sơ khách hàng. Vui lòng thử lại.");
+        } finally {
+            button.disabled = false;
+        }
     }
 
-    // 4. Lưu sửa thông tin khách hàng
-    function saveProfileAjax() {
-        let id = $('#editCustomerId').val();
-        let name = $('#editFullName').val();
-        let phone = $('#editPhone').val();
-        let email = $('#editEmail').val();
-        let birthday = $('#editBirthday').val();
-
-        if (!name) { alert("Vui lòng nhập họ tên!"); return; }
-
-        $.post('@Url.Action("UpdateProfile", "Customer")', {
-            customerId: id,
-            fullName: name,
-            phone: phone,
-            email: email,
-            birthday: birthday
-        }, function (res) {
-            if (res.success) {
-                alert(res.message);
-                location.reload();
-            } else {
-                alert(res.message);
-            }
-        });
-    }
-
-    // 5. Gửi tặng voucher
-    function sendGiftVoucherAjax(customerId) {
-        let voucherId = $('#selectGiftVoucherId').val();
-        if (!voucherId) { alert("Vui lòng chọn 1 mã voucher để tặng!"); return; }
-
-        $.post('@Url.Action("GiftVoucher", "Customer")', { customerId: customerId, voucherId: voucherId }, function (res) {
-            if (res.success) {
-                alert(res.message);
-                location.reload();
-            } else {
-                alert(res.message);
-            }
-        });
-    }
 </script>

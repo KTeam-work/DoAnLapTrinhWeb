@@ -29,6 +29,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 .Where(i => i.status == "Active" || string.IsNullOrEmpty(i.status))
                 .ToList();
 
+            ViewBag.Warehouses = db.Warehouses.OrderBy(w => w.id).ToList();
             ViewBag.NewPoId = GenerateNextPoId();
             return View();
         }
@@ -43,12 +44,23 @@ namespace DoAnLapTrinhWeb.Controllers
             email = email?.Trim();
             address = address?.Trim();
 
-            if (string.IsNullOrEmpty(name) || name.Length > 150 ||
-                string.IsNullOrEmpty(contactName) || contactName.Length > 100 ||
-                string.IsNullOrEmpty(phone) || phone.Length > 15 || !Regex.IsMatch(phone, @"\A\+?[0-9]{8,15}\z") ||
-                string.IsNullOrEmpty(email) || email.Length > 100 || !new EmailAddressAttribute().IsValid(email) ||
-                (address?.Length ?? 0) > 255)
-                return Json(new { success = false, message = "Vui lòng kiểm tra tên, người liên hệ, số điện thoại, email và địa chỉ." });
+            if (string.IsNullOrEmpty(name) || name.Length > 150)
+                return Json(new { success = false, message = "Tên nhà cung cấp là bắt buộc và tối đa 150 ký tự." });
+            if (string.IsNullOrEmpty(contactName) || contactName.Length > 100)
+                return Json(new { success = false, message = "Tên người liên hệ là bắt buộc và tối đa 100 ký tự." });
+            if (string.IsNullOrEmpty(phone) || phone.Length > 15 || !Regex.IsMatch(phone, @"\A\+?[0-9]{8,15}\z"))
+                return Json(new { success = false, message = "Số điện thoại cần có từ 8 đến 15 chữ số, tối đa 15 ký tự kể cả dấu + ở đầu." });
+            if (string.IsNullOrEmpty(email) || email.Length > 100 || !new EmailAddressAttribute().IsValid(email))
+                return Json(new { success = false, message = "Vui lòng nhập email hợp lệ, tối đa 100 ký tự." });
+            if ((address?.Length ?? 0) > 255)
+                return Json(new { success = false, message = "Địa chỉ tối đa 255 ký tự." });
+
+            if (db.Suppliers.Any(s => s.supplier_name == name))
+                return Json(new { success = false, message = "Tên nhà cung cấp đã tồn tại." });
+            if (db.Suppliers.Any(s => s.phone == phone))
+                return Json(new { success = false, message = "Số điện thoại nhà cung cấp đã tồn tại." });
+            if (db.Suppliers.Any(s => s.email == email))
+                return Json(new { success = false, message = "Email nhà cung cấp đã tồn tại." });
 
             var supplier = new Supplier
             {
@@ -94,36 +106,27 @@ namespace DoAnLapTrinhWeb.Controllers
             return View(list);
         }
 
-        // 3. API: CHỌN NCC -> TỰ ĐỘNG LẤY DANH MỤC NGUYÊN LIỆU PHÙ HỢP
-        [HttpGet]
-        public JsonResult GetIngredientsBySupplier(string supplierId)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public JsonResult CreateWarehouse(string name)
         {
+            name = name?.Trim();
+            if (string.IsNullOrEmpty(name) || name.Length > 150)
+                return Json(new { success = false, message = "Tên kho là bắt buộc và tối đa 150 ký tự." });
+
+            if (db.Warehouses.Any(w => w.name == name))
+                return Json(new { success = false, message = "Tên kho đã tồn tại." });
+
+            var warehouse = new Warehouse { name = name };
+            db.Warehouses.Add(warehouse);
             try
             {
-                if (string.IsNullOrEmpty(supplierId))
-                    return Json(new { success = false, message = "Chưa chọn nhà cung cấp." }, JsonRequestBehavior.AllowGet);
-
-                supplierId = supplierId.Trim();
-                if (!db.Suppliers.Any(s => s.supplier_id == supplierId && (s.status == "Active" || string.IsNullOrEmpty(s.status))))
-                    return Json(new { success = false, message = "Không tìm thấy nhà cung cấp." }, JsonRequestBehavior.AllowGet);
-
-                var history = db.PurchaseOrderDetails
-                    .Where(d => d.PurchaseOrder.supplier_id == supplierId && d.PurchaseOrder.status == "Completed" &&
-                        (d.Ingredient.status == "Active" || string.IsNullOrEmpty(d.Ingredient.status)))
-                    .OrderByDescending(d => d.PurchaseOrder.created_at)
-                    .ThenByDescending(d => d.po_detail_id)
-                    .Select(d => new { code = d.ingredient_id.Trim(), name = d.Ingredient.name, unit = d.Ingredient.unit, price = d.unit_price })
-                    .ToList();
-
-                var result = history.GroupBy(item => item.code)
-                    .Select(group => group.First())
-                    .OrderBy(item => item.name)
-                    .ToList();
-                return Json(new { success = true, data = result }, JsonRequestBehavior.AllowGet);
+                db.SaveChanges();
+                return Json(new { success = true, id = warehouse.id, name = warehouse.name });
             }
-            catch (Exception ex)
+            catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException sql && (sql.Number == 2601 || sql.Number == 2627))
             {
-                return Json(new { success = false, message = ex.Message }, JsonRequestBehavior.AllowGet);
+                return Json(new { success = false, message = "Tên kho đã tồn tại." });
             }
         }
 
@@ -136,18 +139,36 @@ namespace DoAnLapTrinhWeb.Controllers
 
         // 4. API LƯU PHIẾU NHẬP KHO (CHỈ TẠO PHIẾU PENDING - KHÔNG CỘNG KHO Ở ĐÂY)
         [HttpPost]
-        public JsonResult SavePurchaseOrder(string supplierId, decimal discount, decimal shippingFee, List<ImportItemDTO> items)
+        public JsonResult SavePurchaseOrder(string supplierId, int? warehouseId, decimal discount, decimal shippingFee, List<ImportItemDTO> items)
         {
             var userId = RequestAccess.UserId(Session);
-            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(supplierId) || items == null ||
-                items.Count == 0 || items.Count > 200 || discount < 0 || shippingFee < 0 || shippingFee > 9999999999m ||
-                items.Any(i => i == null || string.IsNullOrWhiteSpace(i.ingredient_id) ||
-                    i.quantity <= 0 || i.quantity > 99999999m || i.unit_price < 0 || i.unit_price > 9999999999m))
-                return Json(new { success = false, message = "Nhà cung cấp, số lượng, đơn giá hoặc chi phí không hợp lệ." });
+            if (string.IsNullOrEmpty(userId))
+                return Json(new { success = false, message = "Vui lòng đăng nhập để lập phiếu nhập kho." });
+            if (string.IsNullOrWhiteSpace(supplierId))
+                return Json(new { success = false, message = "Vui lòng chọn nhà cung cấp." });
+            if (items == null || items.Count == 0 || items.Count > 200)
+                return Json(new { success = false, message = "Phiếu nhập cần có từ 1 đến 200 dòng nguyên liệu." });
+            if (discount < 0)
+                return Json(new { success = false, message = "Chiết khấu không được âm." });
+            if (shippingFee < 0 || shippingFee > 9999999999m)
+                return Json(new { success = false, message = "Phí vận chuyển phải từ 0 đến 9.999.999.999 đồng." });
+
+            for (var index = 0; index < items.Count; index++)
+            {
+                var item = items[index];
+                if (item == null || string.IsNullOrWhiteSpace(item.ingredient_id))
+                    return Json(new { success = false, message = $"Dòng {index + 1} · Vui lòng chọn nguyên liệu." });
+                if (item.quantity <= 0 || item.quantity > 99999999m || decimal.Round(item.quantity, 3) != item.quantity)
+                    return Json(new { success = false, message = $"Dòng {index + 1} · Số lượng phải lớn hơn 0, tối đa 99.999.999 và có tối đa 3 chữ số thập phân." });
+                if (item.unit_price > 9999999999m || !OrderRules.ValidPrice(item.unit_price))
+                    return Json(new { success = false, message = $"Dòng {index + 1} · Đơn giá phải từ 0 đến 9.999.999.999 đồng và có tối đa 2 chữ số thập phân." });
+            }
 
             supplierId = supplierId.Trim();
             if (!db.Suppliers.Any(s => s.supplier_id == supplierId && (s.status == "Active" || s.status == null || s.status == "")))
                 return Json(new { success = false, message = "Nhà cung cấp không hoạt động." });
+            if (!warehouseId.HasValue || !db.Warehouses.Any(w => w.id == warehouseId.Value))
+                return Json(new { success = false, message = "Vui lòng chọn kho nhập hợp lệ." });
 
             var ingredientIds = items.Select(i => i.ingredient_id.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var ingredientCount = db.Ingredients.Count(i => ingredientIds.Contains(i.ingredient_id.Trim()) &&
@@ -163,7 +184,7 @@ namespace DoAnLapTrinhWeb.Controllers
             db.PurchaseOrders.Add(new PurchaseOrder
             {
                 po_id = poId, supplier_id = supplierId, user_id = userId, total_amount = subtotal - discount + shippingFee,
-                status = "Pending", created_at = DateTime.Now
+                warehouse_id = warehouseId.Value, status = "Pending", created_at = DateTime.Now
             });
             foreach (var item in items)
             {
@@ -201,6 +222,9 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 if (po == null) return Json(new { success = false, message = "Không tìm thấy phiếu." }, JsonRequestBehavior.AllowGet);
 
+                var warehouseName = po.warehouse_id.HasValue
+                    ? db.Warehouses.Where(w => w.id == po.warehouse_id.Value).Select(w => w.name).FirstOrDefault()
+                    : null;
                 var items = po.PurchaseOrderDetails.Select((d, idx) => new
                 {
                     stt = idx + 1,
@@ -222,6 +246,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     {
                         po_id = po.po_id.Trim(),
                         supplier_name = po.Supplier != null ? po.Supplier.supplier_name : "N/A",
+                        warehouse_name = warehouseName,
                         staff_name = po.User != null ? po.User.full_name : "Thủ kho",
                         created_at = po.created_at.ToString("dd/MM/yyyy HH:mm"),
                         status = po.status,
@@ -316,6 +341,9 @@ namespace DoAnLapTrinhWeb.Controllers
                     !item.expiry_date.HasValue || item.expiry_date.Value.Date < DateTime.Today))
                 return Json(new { success = false, message = "Mỗi nguyên liệu cần có mã lô và hạn sử dụng hợp lệ." });
 
+            if (request.items.Any(item => Regex.IsMatch(item.batch_no.Trim(), @"\A-[0-9]+(?:[.,][0-9]+)?\z")))
+                return Json(new { success = false, message = "Mã lô không được chỉ là số âm. Vui lòng nhập mã lô trên bao bì nhà cung cấp." });
+
             var ids = new HashSet<string>(request.items.Select(i => i.pod_id.Trim()), StringComparer.OrdinalIgnoreCase);
             if (ids.Count != request.items.Count)
                 return Json(new { success = false, message = "Dòng nguyên liệu bị trùng." });
@@ -328,6 +356,8 @@ namespace DoAnLapTrinhWeb.Controllers
                         "SELECT * FROM dbo.PurchaseOrders WITH (UPDLOCK, HOLDLOCK) WHERE po_id = @p0", request.poId.Trim()).SingleOrDefault();
                     if (po == null || po.status != "Pending")
                         throw new InvalidOperationException("Phiếu không tồn tại hoặc đã được xử lý.");
+                    if (!po.warehouse_id.HasValue || !db.Warehouses.Any(w => w.id == po.warehouse_id.Value))
+                        throw new InvalidOperationException("Phiếu nhập chưa có kho hợp lệ.");
 
                     var details = db.PurchaseOrderDetails.Where(d => d.po_id == po.po_id).ToList();
                     if (!ids.SetEquals(details.Select(d => d.po_detail_id.Trim())))
@@ -339,17 +369,10 @@ namespace DoAnLapTrinhWeb.Controllers
                         var lot = lots[detail.po_detail_id.Trim()];
                         detail.batch_no = lot.batch_no.Trim();
                         detail.expiry_date = lot.expiry_date.Value.Date;
-                        var updated = db.Database.ExecuteSqlCommand(
-                            "UPDATE dbo.Ingredients SET quantity_in_stock = quantity_in_stock + @p0 WHERE ingredient_id = @p1",
-                            detail.quantity, detail.ingredient_id);
-                        if (updated != 1) throw new InvalidOperationException("Nguyên liệu trên phiếu không còn tồn tại.");
-
-                        db.InventoryTransactions.Add(new InventoryTransaction
-                        {
-                            transaction_id = OrderRules.NewId("TX"), ingredient_id = detail.ingredient_id,
-                            po_detail_id = detail.po_detail_id, type = "IN", quantity = detail.quantity,
-                            reason = "Xác nhận nhập kho phiếu " + po.po_id.Trim(), created_by = userId, created_at = DateTime.Now
-                        });
+                        WarehouseStockService.ReceiveStock(db, po.warehouse_id.Value, detail.ingredient_id, detail.quantity);
+                        WarehouseStockService.RecordTransaction(db, OrderRules.NewId("TX"), detail.ingredient_id,
+                            po.warehouse_id.Value, detail.quantity, "IN", detail.po_detail_id, null,
+                            "Xác nhận nhập kho phiếu " + po.po_id.Trim(), userId, DateTime.Now);
                     }
 
                     po.status = "Completed";
@@ -358,7 +381,10 @@ namespace DoAnLapTrinhWeb.Controllers
                     return Json(new { success = true, message = "Đã lưu mã lô, hạn sử dụng và cập nhật tồn kho." });
                 }
                 catch (InvalidOperationException ex) { return Json(new { success = false, message = ex.Message }); }
-                catch (System.Data.Entity.Infrastructure.DbUpdateException) { return Json(new { success = false, message = "Không thể xác nhận phiếu. Vui lòng thử lại." }); }
+                catch (Exception ex) when (ex is DbUpdateException || ex is SqlException)
+                {
+                    return Json(new { success = false, message = "Không thể xác nhận phiếu. Vui lòng thử lại." });
+                }
             }
         }
 

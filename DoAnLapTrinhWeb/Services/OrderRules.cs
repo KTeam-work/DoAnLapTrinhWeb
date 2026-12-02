@@ -10,11 +10,14 @@ namespace DoAnLapTrinhWeb.Services
     {
         internal const decimal DeliveryFee = 15000m;
         internal const decimal PointValue = 1000m;
+        internal const int VnPayHoldMinutes = 15;
 
         internal static string NewId(string prefix) =>
             prefix + Guid.NewGuid().ToString("N").Substring(0, 10 - prefix.Length).ToUpperInvariant();
 
         internal static bool IsDeliveryType(string value) => value == "Delivery" || value == "Pickup";
+        internal static string GetOrderBagId(QUANLYBANTRASUAEntities db) =>
+            db.Ingredients.Where(i => i.is_order_bag && i.status == "Active").Select(i => i.ingredient_id).SingleOrDefault();
         internal static bool IsOnlinePaymentMethod(string value) => value == "Cash" || value == "Banking" || value == "VNPay";
 
         internal static IQueryable<Order> OwnedOrders(QUANLYBANTRASUAEntities db, string userId) =>
@@ -92,8 +95,13 @@ namespace DoAnLapTrinhWeb.Services
             return Math.Min(subtotal, Math.Round(discount, 0, MidpointRounding.AwayFromZero));
         }
 
-        internal static List<OrderDetail> AddLines(QUANLYBANTRASUAEntities db, string orderId, IEnumerable<CartItem> items)
+        internal static List<OrderDetail> AddLines(QUANLYBANTRASUAEntities db, string orderId, IReadOnlyCollection<CartItem> items)
         {
+            var toppingIds = items.SelectMany(item => item.Toppings.Select(t => t.ToppingId.Trim())).Distinct().ToArray();
+            var toppingConfigurations = db.Toppings.Where(t => toppingIds.Contains(t.topping_id.Trim()))
+                .Select(t => new { t.topping_id, t.ingredient_id, t.ingredient_quantity })
+                .ToList().ToDictionary(t => t.topping_id.Trim(), StringComparer.OrdinalIgnoreCase);
+
             var details = new List<OrderDetail>();
             foreach (var item in items)
             {
@@ -108,9 +116,13 @@ namespace DoAnLapTrinhWeb.Services
                 details.Add(detail);
                 foreach (var topping in item.Toppings)
                 {
+                    if (!toppingConfigurations.TryGetValue(topping.ToppingId.Trim(), out var configuration))
+                        throw new InvalidOperationException("Có topping không còn bán. Vui lòng chọn lại.");
                     db.OrderDetailToppings.Add(new OrderDetailTopping
                     {
                         id = NewId("TP"), order_detail_id = detailId, topping_id = topping.ToppingId,
+                        OrderDetail = detail,
+                        ingredient_id = configuration.ingredient_id, ingredient_quantity = configuration.ingredient_quantity,
                         quantity = item.Quantity, price_snapshot = topping.Price
                     });
                 }
@@ -141,6 +153,7 @@ namespace DoAnLapTrinhWeb.Services
 
             payment.payment_status = "Failed";
             order.status = "Cancelled";
+            ReleaseStockReservation(db, order.order_id);
             RecordStatus(db, order, "Pending", actor);
         }
 
@@ -185,68 +198,225 @@ namespace DoAnLapTrinhWeb.Services
                         NotificationService.OrderStatusType, order.order_id.Trim(), "Order");
             }
 
-            details = details ?? db.OrderDetails.Where(d => d.order_id == order.order_id).ToList();
-            ConsumeIngredients(db, order.order_id, details, actor);
+            ConsumeIngredientsOnce(db, order, actor, details);
         }
 
-        private static void ConsumeIngredients(QUANLYBANTRASUAEntities db, string orderId, List<OrderDetail> details, string actor)
+        internal static List<ProductSize> AvailableMenuSizes(QUANLYBANTRASUAEntities db, IReadOnlyCollection<ProductSize> sizes,
+            IReadOnlyDictionary<string, decimal> stock)
         {
+            if (sizes.Count == 0) return new List<ProductSize>();
+
+            var productIds = sizes.Select(s => s.product_id).Distinct().ToArray();
+            var bagId = GetOrderBagId(db);
+            var recipes = db.Recipes.Include(r => r.Ingredient)
+                .Where(r => productIds.Contains(r.product_id) && (bagId == null || r.ingredient_id != bagId))
+                .ToList().ToLookup(r => r.product_id.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            return sizes.Where(size => RecipeLinesForSize(recipes[size.product_id.Trim()], size.size_id.Trim())
+                .All(lines => HasRecipeUnits(lines) && HasIssueStock(stock, lines[0].Ingredient, lines.Sum(r => r.quantity))))
+                .ToList();
+        }
+
+        internal static bool HasIssueStock(IReadOnlyDictionary<string, decimal> stock, Ingredient ingredient, decimal quantity) =>
+            ingredient != null && ingredient.status == "Active" && quantity > 0 &&
+            stock.TryGetValue(ingredient.ingredient_id.Trim(), out var balance) && balance >= quantity;
+
+        internal static void ReserveIngredients(QUANLYBANTRASUAEntities db, Order order, DateTime? expiresAtUtc = null,
+            List<OrderDetail> details = null)
+        {
+            if (order.stock_consumed_at.HasValue) return;
+
+            var reservations = ReadStockReservation(db, order.order_id);
+            var movements = reservations.Count > 0 ? reservations : BuildStockMovements(db, order, details);
+            CheckIngredientsAvailable(db, order.order_id, movements);
+
+            var expiry = (object)expiresAtUtc ?? DBNull.Value;
+            if (reservations.Count > 0)
+            {
+                db.Database.ExecuteSqlCommand("UPDATE dbo.OrderStockReservations SET expires_at_utc = @p1 WHERE order_id = @p0",
+                    order.order_id, expiry);
+                return;
+            }
+
+            foreach (var movement in movements)
+            {
+                db.Database.ExecuteSqlCommand(
+                    "INSERT dbo.OrderStockReservations (transaction_id, order_id, order_detail_id, warehouse_id, ingredient_id, quantity, reason, expires_at_utc) " +
+                    "VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7)",
+                    movement.transaction_id, order.order_id, movement.order_detail_id, movement.warehouse_id,
+                    movement.ingredient_id, movement.quantity, movement.reason, expiry);
+            }
+        }
+
+        internal static void ReleaseStockReservation(QUANLYBANTRASUAEntities db, string orderId)
+        {
+            db.Database.ExecuteSqlCommand("DELETE FROM dbo.OrderStockReservations WHERE order_id = @p0", orderId);
+        }
+
+        private static List<InventoryTransaction> ReadStockReservation(QUANLYBANTRASUAEntities db, string orderId)
+        {
+            var rows = db.Database.SqlQuery<StockReservation>(
+                "SELECT transaction_id, order_detail_id, warehouse_id, ingredient_id, quantity, reason " +
+                "FROM dbo.OrderStockReservations WHERE order_id = @p0", orderId).ToList();
+            var ingredientIds = rows.Select(r => r.ingredient_id).Distinct().ToArray();
+            var ingredients = db.Ingredients.Where(i => ingredientIds.Contains(i.ingredient_id)).ToList()
+                .ToDictionary(i => i.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
+            return rows.Select(r => new InventoryTransaction
+            {
+                transaction_id = r.transaction_id, order_detail_id = r.order_detail_id, warehouse_id = r.warehouse_id,
+                ingredient_id = r.ingredient_id, quantity = r.quantity, reason = r.reason,
+                Ingredient = ingredients[r.ingredient_id.Trim()], type = "OUT"
+            }).ToList();
+        }
+
+        private static void CheckIngredientsAvailable(QUANLYBANTRASUAEntities db, string orderId, List<InventoryTransaction> movements)
+        {
+            var inactive = movements.FirstOrDefault(m => m.Ingredient.status != "Active");
+            if (inactive != null)
+                throw new InvalidOperationException("Nguyên liệu đã ngừng sử dụng: " + inactive.Ingredient.name + ".");
+
+            foreach (var warehouse in movements.GroupBy(m => m.warehouse_id))
+            {
+                var balances = WarehouseStockService.GetSellableStock(db, warehouse.Key, orderId);
+                foreach (var ingredient in warehouse.GroupBy(m => m.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!balances.TryGetValue(ingredient.Key, out var quantity) || quantity < ingredient.Sum(m => m.quantity))
+                        throw InsufficientStock(db, ingredient.First());
+                }
+            }
+        }
+
+        // The caller holds the order lock or is creating the order in the same transaction.
+        internal static void ConsumeIngredientsOnce(QUANLYBANTRASUAEntities db, Order order, string actor, List<OrderDetail> details = null)
+        {
+            if (order.stock_consumed_at.HasValue) return;
+
+            var reservations = ReadStockReservation(db, order.order_id);
+            var movements = reservations.Count > 0 ? reservations : BuildStockMovements(db, order, details);
+            CheckIngredientsAvailable(db, order.order_id, movements);
+            foreach (var group in movements.GroupBy(m => new { m.warehouse_id, IngredientId = m.ingredient_id.Trim() })
+                .OrderBy(g => g.Key.IngredientId, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Key.warehouse_id))
+            {
+                var movement = group.First();
+                var updated = WarehouseStockService.TryDecreaseStock(db, movement.warehouse_id, group.Key.IngredientId, group.Sum(m => m.quantity));
+                if (updated == null) throw InsufficientStock(db, movement);
+                if (updated.CrossedThreshold) NotificationService.AddLowStock(db, movement.Ingredient, updated.Remaining);
+            }
+
+            var now = DateTime.Now;
+            foreach (var movement in movements)
+            {
+                movement.created_at = now;
+                movement.created_by = actor;
+            }
+            db.InventoryTransactions.AddRange(movements);
+            ReleaseStockReservation(db, order.order_id);
+            order.stock_consumed_at = now;
+        }
+
+        private sealed class StockReservation
+        {
+            public string transaction_id { get; set; }
+            public string order_detail_id { get; set; }
+            public int warehouse_id { get; set; }
+            public string ingredient_id { get; set; }
+            public decimal quantity { get; set; }
+            public string reason { get; set; }
+        }
+
+        private static InvalidOperationException InsufficientStock(QUANLYBANTRASUAEntities db, InventoryTransaction movement)
+        {
+            var name = db.Warehouses.Where(w => w.id == movement.warehouse_id).Select(w => w.name).FirstOrDefault();
+            return new InvalidOperationException($"{name ?? "Kho xuất"} không đủ nguyên liệu {movement.Ingredient.name}.");
+        }
+
+        private static IEnumerable<List<Recipe>> RecipeLinesForSize(IEnumerable<Recipe> recipes, string sizeId)
+        {
+            var ingredients = recipes.Where(r => string.IsNullOrWhiteSpace(r.size_id) ||
+                    string.Equals(r.size_id.Trim(), sizeId, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(r => r.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            foreach (var ingredient in ingredients)
+            {
+                var specific = ingredient.Where(r => !string.IsNullOrWhiteSpace(r.size_id)).ToList();
+                yield return specific.Count > 0 ? specific : ingredient.ToList();
+            }
+        }
+
+        private static bool HasRecipeUnits(List<Recipe> lines) => lines.All(r =>
+            string.Equals(r.unit?.Trim(), lines[0].Ingredient.unit?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        private static List<InventoryTransaction> BuildStockMovements(QUANLYBANTRASUAEntities db, Order order,
+            List<OrderDetail> details)
+        {
+            details = details ?? db.OrderDetails.Include(d => d.OrderDetailToppings)
+                .Where(d => d.order_id == order.order_id).ToList();
+            var orderId = order.order_id.Trim();
+            var bagId = order.bag_ingredient_id?.Trim();
             var productIds = details.Select(d => d.product_id).Distinct().ToArray();
             var recipes = db.Recipes.Include(r => r.Ingredient)
-                .Where(r => productIds.Contains(r.product_id))
+                .Where(r => productIds.Contains(r.product_id) && (bagId == null || r.ingredient_id != bagId))
                 .ToList()
                 .ToLookup(r => r.product_id.Trim(), StringComparer.OrdinalIgnoreCase);
+            var toppingIngredientIds = details.SelectMany(d => d.OrderDetailToppings)
+                .Where(t => t.ingredient_id != null)
+                .Select(t => t.ingredient_id.Trim()).Distinct().ToArray();
+            var toppingIngredients = db.Ingredients.Where(i => toppingIngredientIds.Contains(i.ingredient_id.Trim()))
+                .ToList().ToDictionary(i => i.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
             var movements = new List<InventoryTransaction>();
-            var now = DateTime.Now;
 
             foreach (var detail in details)
             {
                 var sizeId = detail.size_id?.Trim();
-                var ingredients = recipes[detail.product_id.Trim()]
-                    .Where(r => string.IsNullOrWhiteSpace(r.size_id) ||
-                        string.Equals(r.size_id.Trim(), sizeId, StringComparison.OrdinalIgnoreCase))
-                    .GroupBy(r => r.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
-
-                foreach (var ingredient in ingredients)
+                foreach (var lines in RecipeLinesForSize(recipes[detail.product_id.Trim()], sizeId))
                 {
-                    var specific = ingredient.Where(r => !string.IsNullOrWhiteSpace(r.size_id)).ToList();
-                    var lines = specific.Count > 0 ? specific : ingredient.ToList();
                     var stockItem = lines[0].Ingredient;
                     var quantity = lines.Sum(r => r.quantity) * detail.quantity;
-                    if (quantity <= 0 || lines.Any(r => !string.Equals(r.unit?.Trim(), stockItem.unit?.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    if (quantity <= 0 || !HasRecipeUnits(lines))
                         throw new InvalidOperationException("Kiểm tra định lượng và đơn vị công thức của " + stockItem.name + ".");
 
                     movements.Add(new InventoryTransaction
                     {
                         transaction_id = NewId("TX"), ingredient_id = stockItem.ingredient_id, order_detail_id = detail.order_detail_id,
-                        quantity = quantity, type = "OUT", created_at = now, created_by = actor,
-                        reason = "Xuất nguyên liệu cho đơn " + orderId.Trim(), Ingredient = stockItem
+                        warehouse_id = stockItem.issue_warehouse_id ?? order.warehouse_id,
+                        quantity = quantity, type = "OUT",
+                        reason = "Xuất nguyên liệu cho đơn " + orderId, Ingredient = stockItem
+                    });
+                }
+
+                foreach (var topping in detail.OrderDetailToppings.Where(t => t.ingredient_id != null &&
+                    !string.Equals(t.ingredient_id.Trim(), bagId, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var stockItem = toppingIngredients[topping.ingredient_id.Trim()];
+                    movements.Add(new InventoryTransaction
+                    {
+                        transaction_id = NewId("TX"), ingredient_id = stockItem.ingredient_id, order_detail_id = detail.order_detail_id,
+                        warehouse_id = stockItem.issue_warehouse_id ?? order.warehouse_id,
+                        quantity = topping.ingredient_quantity.Value * topping.quantity,
+                        type = "OUT", Ingredient = stockItem,
+                        reason = "Xuất nguyên liệu cho topping " + topping.topping_id.Trim() + " của đơn " + orderId
                     });
                 }
             }
 
-            foreach (var group in movements.GroupBy(m => m.ingredient_id).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(bagId))
             {
-                var quantity = group.Sum(m => m.quantity);
-                var updated = db.Database.SqlQuery<StockDeduction>(
-                    "UPDATE dbo.Ingredients SET quantity_in_stock = quantity_in_stock - @p0 " +
-                    "OUTPUT inserted.quantity_in_stock AS Remaining, " +
-                    "CAST(CASE WHEN deleted.quantity_in_stock > inserted.min_threshold AND " +
-                    "inserted.quantity_in_stock <= inserted.min_threshold THEN 1 ELSE 0 END AS bit) AS CrossedThreshold " +
-                    "WHERE ingredient_id = @p1 AND status = 'Active' AND quantity_in_stock >= @p0", quantity, group.Key).SingleOrDefault();
-                var ingredient = group.First().Ingredient;
-                if (updated == null)
-                    throw new InvalidOperationException("Tồn kho không đủ hoặc nguyên liệu đã ngừng dùng: " + ingredient.name + ".");
-                if (updated.CrossedThreshold) NotificationService.AddLowStock(db, ingredient, updated.Remaining);
+                var bag = db.Ingredients.Find(bagId);
+                var firstLine = details.OrderBy(d => d.order_detail_id, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+                if (bag == null || firstLine == null)
+                    throw new InvalidOperationException("Không tìm thấy túi đóng gói hoặc dòng hàng của đơn.");
+
+                movements.Add(new InventoryTransaction
+                {
+                    transaction_id = NewId("TX"), ingredient_id = bag.ingredient_id, order_detail_id = firstLine.order_detail_id,
+                    warehouse_id = bag.issue_warehouse_id ?? order.warehouse_id,
+                    quantity = 1m, type = "OUT",
+                    reason = "Xuất 1 túi đóng gói cho đơn " + orderId, Ingredient = bag
+                });
             }
 
-            db.InventoryTransactions.AddRange(movements);
+            return movements;
         }
 
-        private sealed class StockDeduction
-        {
-            public decimal Remaining { get; set; }
-            public bool CrossedThreshold { get; set; }
-        }
     }
 }

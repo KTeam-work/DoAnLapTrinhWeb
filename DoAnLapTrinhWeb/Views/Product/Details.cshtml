@@ -1,4 +1,4 @@
-﻿
+
 @model DoAnLapTrinhWeb.Models.Product
 
 @{
@@ -25,34 +25,20 @@
         ? ""
         : System.IO.Path.GetFileName(Model.image_url.Trim());
 
-    var sizeSObj = sizes.FirstOrDefault(s =>
-        s.size_name != null &&
-        (s.size_name.Trim() == "S" || s.size_name.Trim() == "Size S"));
-
-    var sizeMObj = sizes.FirstOrDefault(s =>
-        s.size_name != null &&
-        (s.size_name.Trim() == "M" || s.size_name.Trim() == "Size M"));
-
-    var sizeLObj = sizes.FirstOrDefault(s =>
-        s.size_name != null &&
-        (s.size_name.Trim() == "L" || s.size_name.Trim() == "Size L"));
-
-    decimal valS = sizeSObj?.price_add ?? 0;
-    decimal valM = sizeMObj?.price_add ?? 0;
-    decimal valL = sizeLObj?.price_add ?? 0;
+    var sizeDefinitions = (List<DoAnLapTrinhWeb.Models.SizeDefinition>)ViewBag.SizeDefinitions;
+    var priceRows = sizes.OrderByDescending(size => size.status == "Active").ThenBy(size => size.size_id)
+        .GroupBy(size => size.definition_id).Select(items => new { DefinitionId = items.Key, Price = items.First().price_add });
 
     var productImages = ViewBag.ProductImages as List<string>
         ?? new List<string>();
 
-    string invariantS = valS.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    string invariantM = valM.ToString(System.Globalization.CultureInfo.InvariantCulture);
-    string invariantL = valL.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
 <link rel="stylesheet" href="~/Css/styleProduct_index.css" />
 
 <style>
     .detail-image-box {
+        position: relative;
         width: 150px;
         height: 150px;
         border-radius: 24px;
@@ -66,9 +52,11 @@
     }
 
         .detail-image-box img {
+            position: absolute;
+            inset: 0;
             width: 100%;
             height: 100%;
-            object-fit: cover;
+            object-fit: contain;
         }
 
     .image-gallery {
@@ -102,7 +90,7 @@
         .image-option img {
             width: 100%;
             height: 90px;
-            object-fit: cover;
+            object-fit: contain;
             border-radius: 8px;
             display: block;
         }
@@ -198,7 +186,10 @@
             <button type="button"
                     class="btn btn-outline-danger d-inline-flex align-items-center px-3"
                     style="font-weight:600;border-radius:10px;"
-                    onclick="deleteProduct('@pId', @Html.Raw(Json.Encode(pName)))">
+                    disabled="@(ViewBag.CanDeleteProduct == false)"
+                    title="@(ViewBag.CanDeleteProduct == false ? "Món có đơn hàng, đánh giá hoặc công thức" : "Xóa sản phẩm")"
+                    data-product-id="@pId" data-product-name="@pName"
+                    onclick="deleteProduct(this.dataset.productId, this.dataset.productName)">
 
                 <i class="bi bi-trash-fill me-2"></i>
                 Xóa sản phẩm
@@ -223,9 +214,13 @@
             <div class="product-table-card h-100">
 
                 <div class="p-4 text-center">
-                    <div class="d-flex justify-content-center mb-4">
-                        <img src="@Url.Content(string.IsNullOrWhiteSpace(Model.image_url) ? "~/Assets/default.jpg" : Model.image_url)"
-                             alt="@pName" width="130" height="130" style="border-radius:24px; object-fit:cover; border:1px solid #e6dcc2;" />
+                    <div class="detail-image-box mb-4">
+                        <img id="currentProductImage" src="@(currentImage == "" ? null : Url.Content(Model.image_url))" alt="@pName"
+                             style="@(currentImage == "" ? "display:none;" : null)"
+                             onerror="this.style.display = 'none'; document.getElementById('currentImagePlaceholder').style.display = 'flex';" />
+                        <span id="currentImagePlaceholder" class="text-muted fs-2" style="display:@(currentImage == "" ? "flex" : "none")" title="Chưa có ảnh">
+                            <i class="bi bi-cup-straw" aria-hidden="true"></i>
+                        </span>
                     </div>
 
                     <h2 style="margin:0;color:#17463e;font-size:22px;font-weight:800;">
@@ -256,7 +251,7 @@
                 </div>
 
                 <!-- DIRECT IMAGE CHANGE -->
-                <div class="px-4 pb-4">
+                <div class="px-4 pb-4" id="productImageSection">
 
                     <div class="image-gallery-wrapper">
 
@@ -615,8 +610,8 @@
                                 {
                                     foreach (var cat in (List<DoAnLapTrinhWeb.Models.Category>)ViewBag.Categories)
                                     {
-                                        <option value="@cat.category_name">
-                                            @cat.category_name
+                                        <option value="@cat.category_name" disabled="@(cat.status != "Active")">
+                                            @cat.category_name@(cat.status != "Active" ? " (Ngừng hoạt động)" : "")
                                         </option>
                                     }
                                 }
@@ -654,36 +649,7 @@
                             Cập nhật giá theo size
                         </h5>
 
-                        <div class="row g-3 mt-1">
-
-                            <div class="col-md-4">
-                                <label class="modal-label">Size S</label>
-
-                                <input type="number"
-                                       id="editPriceS"
-                                       class="form-control"
-                                       min="0" />
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="modal-label">Size M</label>
-
-                                <input type="number"
-                                       id="editPriceM"
-                                       class="form-control"
-                                       min="0" />
-                            </div>
-
-                            <div class="col-md-4">
-                                <label class="modal-label">Size L</label>
-
-                                <input type="number"
-                                       id="editPriceL"
-                                       class="form-control"
-                                       min="0" />
-                            </div>
-
-                        </div>
+                        @Html.Partial("_SizePriceFields", sizeDefinitions, new ViewDataDictionary { { "PriceGroup", "detailSizePrices" }, { "ProductSizes", sizes } })
                     </div>
 
                 </form>
@@ -855,6 +821,7 @@
 </div>
 
 <!-- JAVASCRIPT -->
+<script src="@(Url.Content("~/Scripts/ProductSizePrices.js") + "?v=2")"></script>
 <script>
 
     // Đường dẫn thư mục Assets
@@ -867,9 +834,7 @@
         category: @Html.Raw(Json.Encode(catName)),
         status: @Html.Raw(Json.Encode(pStatus)),
         description: @Html.Raw(Json.Encode(pDesc)),
-        priceS: "@invariantS",
-        priceM: "@invariantM",
-        priceL: "@invariantL"
+        prices: @Html.Raw(Json.Encode(priceRows))
     };
 
     let selectedDetailImage = "";
@@ -967,12 +932,12 @@
     async function saveDetailImage() {
 
         if (!selectedDetailImage) {
-            alert("Vui lòng chọn ảnh sản phẩm.");
+            AppDialog.show("Vui lòng chọn ảnh sản phẩm.");
             return;
         }
 
         if (selectedDetailImage === originalDetailImage) {
-            alert("Ảnh được chọn hiện đang là ảnh của sản phẩm.");
+            AppDialog.show("Ảnh được chọn hiện đang là ảnh của sản phẩm.");
             return;
         }
 
@@ -989,9 +954,6 @@
         formData.append("status", detailProduct.status);
         formData.append("description", detailProduct.description);
 
-        formData.append("priceS", detailProduct.priceS);
-        formData.append("priceM", detailProduct.priceM);
-        formData.append("priceL", detailProduct.priceL);
 
         formData.append("image_url", selectedDetailImage);
         formData.append("remove_image", "false");
@@ -1013,14 +975,14 @@
 
             if (result.success) {
 
-                alert("Cập nhật ảnh sản phẩm thành công!");
+                await AppDialog.show("Cập nhật ảnh sản phẩm thành công!", "success");
 
                 // Tải lại trang để lấy ảnh mới từ database
                 window.location.reload();
 
             } else {
 
-                alert(result.message || "Không thể cập nhật ảnh sản phẩm.");
+                AppDialog.show(result.message || "Không thể cập nhật ảnh sản phẩm.");
 
                 button.disabled = false;
                 button.innerHTML = '<i class="bi bi-check-circle me-1"></i> Lưu ảnh';
@@ -1030,7 +992,7 @@
 
             console.error(error);
 
-            alert("Lỗi kết nối máy chủ.");
+            AppDialog.show("Lỗi kết nối máy chủ.");
 
             button.disabled = false;
             button.innerHTML = '<i class="bi bi-check-circle me-1"></i> Lưu ảnh';
@@ -1050,18 +1012,11 @@
         document.getElementById("editProductDescription").value =
             detailProduct.description;
 
-        document.getElementById("editPriceS").value =
-            Number(detailProduct.priceS) > 0 ? detailProduct.priceS : "";
-
-        document.getElementById("editPriceM").value =
-            Number(detailProduct.priceM) > 0 ? detailProduct.priceM : "";
-
-        document.getElementById("editPriceL").value =
-            Number(detailProduct.priceL) > 0 ? detailProduct.priceL : "";
+        ProductSizePrices.load("detailSizePrices", detailProduct.prices);
 
         if (typeof bootstrap === "undefined") {
 
-            alert("Bootstrap JavaScript chưa được tải. Vui lòng kiểm tra Layout.");
+            AppDialog.show("Bootstrap JavaScript chưa được tải. Vui lòng kiểm tra Layout.");
             return;
         }
 
@@ -1088,30 +1043,9 @@
         const description =
             document.getElementById("editProductDescription").value.trim();
 
-        const priceS =
-            document.getElementById("editPriceS").value.trim();
-
-        const priceM =
-            document.getElementById("editPriceM").value.trim();
-
-        const priceL =
-            document.getElementById("editPriceL").value.trim();
-
         if (!productName) {
-            alert("Tên sản phẩm không được để trống.");
+            AppDialog.show("Tên sản phẩm không được để trống.");
             return;
-        }
-
-        const prices = [priceS, priceM, priceL];
-
-        for (let price of prices) {
-
-            if (price !== "" &&
-                (!Number.isFinite(Number(price)) || Number(price) < 0)) {
-
-                alert("Giá sản phẩm phải là số không âm.");
-                return;
-            }
         }
 
         const formData = new URLSearchParams();
@@ -1122,9 +1056,7 @@
         formData.append("status", status);
         formData.append("description", description);
 
-        if (priceS !== "") formData.append("priceS", priceS);
-        if (priceM !== "") formData.append("priceM", priceM);
-        if (priceL !== "") formData.append("priceL", priceL);
+        if (ProductSizePrices.append("detailSizePrices", formData) < 0) return;
 
         // Giữ nguyên ảnh hiện tại khi chỉ sửa thông tin
         formData.append("remove_image", "false");
@@ -1146,28 +1078,28 @@
 
             if (result.success) {
 
-                alert(result.message);
+                await AppDialog.show(result.message, "success");
 
                 window.location.href =
                     result.redirectUrl || '@Url.Action("Index", "Product")';
 
             } else {
 
-                alert(result.message || "Không thể cập nhật sản phẩm.");
+                AppDialog.show(result.message || "Không thể cập nhật sản phẩm.");
             }
 
         } catch (error) {
 
             console.error(error);
 
-            alert("Lỗi kết nối máy chủ.");
+            AppDialog.show("Lỗi kết nối máy chủ.");
         }
     }
 
     // Xóa sản phẩm
     async function deleteProduct(id, name) {
 
-        if (!confirm("Bạn có chắc chắn muốn xóa sản phẩm '" + name + "' này không?")) {
+        if (!await AppDialog.confirm("Bạn có chắc chắn muốn xóa sản phẩm '" + name + "' này không?")) {
             return;
         }
 
@@ -1192,20 +1124,20 @@
 
             if (result.success) {
 
-                alert(result.message);
+                await AppDialog.show(result.message, "success");
 
                 window.location.href = '@Url.Action("Index", "Product")';
 
             } else {
 
-                alert(result.message || "Không thể xóa sản phẩm.");
+                AppDialog.show(result.message || "Không thể xóa sản phẩm.");
             }
 
         } catch (error) {
 
             console.error(error);
 
-            alert("Lỗi kết nối máy chủ.");
+            AppDialog.show("Lỗi kết nối máy chủ.");
         }
     }
 </script>

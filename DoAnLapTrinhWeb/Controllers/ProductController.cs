@@ -52,48 +52,39 @@ namespace DoAnLapTrinhWeb.Controllers
             return "PRD" + (maxNumber + 1).ToString("D2");
         }
 
-        // =========================================================
-        // TỰ SINH MÃ SIZE THEO MÃ SẢN PHẨM
-        // PRD01 -> SZ_S01, SZ_M01, SZ_L01
-        // PRD16 -> SZ_S16, SZ_M16, SZ_L16
-        // =========================================================
-        private string GenerateSizeId(
-            string productId,
-            string sizeName)
+        public class SizePriceInput
         {
-            if (string.IsNullOrWhiteSpace(productId))
-                throw new ArgumentException(
-                    "Mã sản phẩm không hợp lệ.");
+            public int DefinitionId { get; set; }
+            public decimal? Price { get; set; }
+        }
 
-            string trimmedProductId = productId.Trim();
-
-            if (!trimmedProductId.StartsWith(
-                "PRD", StringComparison.OrdinalIgnoreCase))
+        private List<ProductSize> ResolveSizePrices(SizePriceInput[] sizePrices, decimal? priceS, decimal? priceM, decimal? priceL)
+        {
+            var definitions = db.SizeDefinitions.AsNoTracking().ToDictionary(size => size.id);
+            if (sizePrices == null)
             {
-                throw new ArgumentException(
-                    "Mã sản phẩm phải bắt đầu bằng PRD.");
+                var legacy = new Dictionary<string, decimal?> { ["S"] = priceS, ["M"] = priceM, ["L"] = priceL };
+                sizePrices = legacy.Where(price => price.Value.HasValue).Select(price => new SizePriceInput
+                {
+                    DefinitionId = definitions.Values.SingleOrDefault(size => size.symbol == price.Key)?.id ?? 0,
+                    Price = price.Value
+                }).ToArray();
             }
 
-            string productNumber =
-                trimmedProductId.Substring(3);
+            if (!ModelState.IsValid || sizePrices.Any(size => size == null || !size.Price.HasValue || !OrderRules.ValidPrice(size.Price.Value)))
+                throw new InvalidDataException("Giá size phải không âm và có tối đa hai chữ số thập phân.");
+            if (sizePrices.Select(size => size.DefinitionId).Distinct().Count() != sizePrices.Length ||
+                sizePrices.Any(size => !definitions.ContainsKey(size.DefinitionId)))
+                throw new InvalidDataException("Có kích thước không còn tồn tại hoặc đã chọn trùng. Hãy tải lại trang.");
 
-            if (!int.TryParse(productNumber, out _))
+            return sizePrices.Select(size => new ProductSize
             {
-                throw new ArgumentException(
-                    "Phần số của mã sản phẩm không hợp lệ.");
-            }
-
-            string size = (sizeName ?? "")
-                .Trim()
-                .ToUpperInvariant();
-
-            if (size != "S" && size != "M" && size != "L")
-            {
-                throw new ArgumentException(
-                    "Size không hợp lệ.");
-            }
-
-            return "SZ_" + size + productNumber;
+                size_id = OrderRules.NewId("SZ"),
+                definition_id = size.DefinitionId,
+                size_name = definitions[size.DefinitionId].symbol,
+                price_add = size.Price.Value,
+                status = "Active"
+            }).ToList();
         }
 
         // =========================================================
@@ -239,6 +230,9 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.Status = status;
 
             ViewBag.Categories = db.Categories.ToList();
+            ViewBag.SizeDefinitions = db.SizeDefinitions.AsNoTracking().OrderBy(size => size.id).ToList();
+            ViewBag.ActiveToppings = db.Toppings.AsNoTracking().Where(t => t.status == "Active").OrderBy(t => t.name).ToList();
+            ViewBag.ProtectedProductIds = new HashSet<string>(ProductsWithReferences().ToList().Select(id => id.Trim()), StringComparer.OrdinalIgnoreCase);
 
             // THỐNG KÊ
             var allProducts = db.Products.ToList();
@@ -290,7 +284,7 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpPost]
         public ActionResult Create(string product_id, string name, string category_name, string description, string status,
             decimal? priceS, decimal? priceM, decimal? priceL, string toppings, HttpPostedFileBase imageFile = null,
-            string image_url = null)
+            string image_url = null, string[] toppingIds = null, SizePriceInput[] sizePrices = null)
         {
             string uploadedPath = null;
             bool saved = false;
@@ -306,27 +300,13 @@ namespace DoAnLapTrinhWeb.Controllers
                     });
                 }
 
-                // KIỂM TRA GIÁ
-                if ((priceS.HasValue && priceS.Value < 0) ||
-                    (priceM.HasValue && priceM.Value < 0) ||
-                    (priceL.HasValue && priceL.Value < 0))
-                {
-                    return Json(new
-                    {
-                        success = false,
-                        message = "Giá sản phẩm không được âm."
-                    });
-                }
-
                 // 1. Lấy category_id
                 var categoryName = category_name?.Trim().ToLower();
-                var cat = db.Categories.FirstOrDefault(c => c.category_name.Trim().ToLower() == categoryName);
+                var cat = db.Categories.FirstOrDefault(c => c.category_name.Trim().ToLower() == categoryName && c.status == "Active");
                 if (cat == null)
-                    return Json(new { success = false, message = "Vui lòng chọn danh mục sản phẩm hợp lệ." });
+                    return Json(new { success = false, message = "Vui lòng chọn danh mục đang hoạt động." });
 
-                var prices = new[] { priceS, priceM, priceL };
-                if (!ModelState.IsValid || prices.Any(p => p.HasValue && !OrderRules.ValidPrice(p.Value)))
-                    return Json(new { success = false, message = "Giá size phải không âm và có tối đa hai chữ số thập phân." });
+                var prices = ResolveSizePrices(sizePrices, priceS, priceM, priceL);
 
                 var hasUpload = imageFile != null && (imageFile.ContentLength > 0 || !string.IsNullOrEmpty(imageFile.FileName));
                 string savedImagePath = null;
@@ -351,8 +331,23 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 // TẠO MÃ SẢN PHẨM
                 string newProductId = GenerateProductId();
-                if (productStatus == "Available" && !prices.Any(p => p.HasValue))
+                if (productStatus == "Available" && prices.Count == 0)
                     return Json(new { success = false, message = "Sản phẩm đang bán cần ít nhất một size có giá." });
+
+                var selectedToppings = new List<Topping>();
+                var requestedToppings = toppingIds ?? (string.IsNullOrWhiteSpace(toppings)
+                    ? Array.Empty<string>() : toppings.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                var selection = requestedToppings.Select(value => (value ?? "").Trim().ToLowerInvariant()).Distinct().ToArray();
+                if (selection.Length > 0)
+                {
+                    var activeToppings = db.Toppings.Where(t => t.status == "Active");
+                    selectedToppings = toppingIds != null
+                        ? activeToppings.Where(t => selection.Contains(t.topping_id.Trim().ToLower())).ToList()
+                        : activeToppings.Where(t => selection.Contains(t.name.Trim().ToLower())).ToList();
+
+                    if (selectedToppings.Count != selection.Length)
+                        return Json(new { success = false, message = "Có topping đã ngừng bán hoặc không còn tồn tại. Hãy tải lại trang để chọn lại." });
+                }
 
                 // TẠO SẢN PHẨM
                 Product newProd = new Product
@@ -367,97 +362,20 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 db.Products.Add(newProd);
 
-                // =================================================
-                // THÊM SIZE S
-                // =================================================
-                if (priceS.HasValue)
-                {
-                    db.ProductSizes.Add(new ProductSize
-                    {
-                        size_id = GenerateSizeId(
-                            newProductId, "S"),
-
-                        product_id = newProductId,
-                        size_name = "S",
-                        price_add = priceS.Value,
-                        status = "Active"
-                    });
-                }
-
-                // =================================================
-                // THÊM SIZE M
-                // =================================================
-                if (priceM.HasValue)
-                {
-                    db.ProductSizes.Add(new ProductSize
-                    {
-                        size_id = GenerateSizeId(
-                            newProductId, "M"),
-
-                        product_id = newProductId,
-                        size_name = "M",
-                        price_add = priceM.Value,
-                        status = "Active"
-                    });
-                }
-
-                // =================================================
-                // THÊM SIZE L
-                // =================================================
-                if (priceL.HasValue)
-                {
-                    db.ProductSizes.Add(new ProductSize
-                    {
-                        size_id = GenerateSizeId(
-                            newProductId, "L"),
-
-                        product_id = newProductId,
-                        size_name = "L",
-                        price_add = priceL.Value,
-                        status = "Active"
-                    });
-                }
+                foreach (var size in prices)
+                    size.product_id = newProductId;
+                db.ProductSizes.AddRange(prices);
 
                 // =================================================
                 // THÊM TOPPING
                 // =================================================
-                if (!string.IsNullOrWhiteSpace(toppings))
+                foreach (var topping in selectedToppings)
                 {
-                    var toppingNames = toppings.Split(
-                        new char[] { ',' },
-                        StringSplitOptions.RemoveEmptyEntries);
-
-                    foreach (var tName in toppingNames)
+                    db.ProductToppings.Add(new ProductTopping
                     {
-                        string toppingName = tName.Trim();
-
-                        var topObj = db.Toppings.FirstOrDefault(t =>
-                            t.name.Trim().ToLower() ==
-                            toppingName.ToLower() &&
-                            t.status == "Active");
-
-                        if (topObj == null)
-                        {
-                            return Json(new
-                            {
-                                success = false,
-                                message =
-                                    "Không tìm thấy topping đang hoạt động: "
-                                    + toppingName
-                            });
-                        }
-
-                        db.ProductToppings.Add(new ProductTopping
-                        {
-                            id = "PT" +
-                                Guid.NewGuid().ToString("N")
-                                .Substring(0, 8).ToUpper(),
-
-                            product_id = newProductId,
-                            topping_id = topObj.topping_id,
-                            is_allowed = true
-                        });
-                    }
+                        id = OrderRules.NewId("PT"), product_id = newProductId,
+                        topping_id = topping.topping_id, is_allowed = true
+                    });
                 }
 
                 if (hasUpload)
@@ -602,7 +520,9 @@ namespace DoAnLapTrinhWeb.Controllers
             if (product == null)
                 return HttpNotFound();
 
+            ViewBag.CanDeleteProduct = !ProductsWithReferences().Contains(trimmedId);
             ViewBag.Categories = db.Categories.ToList();
+            ViewBag.SizeDefinitions = db.SizeDefinitions.AsNoTracking().OrderBy(size => size.id).ToList();
 
             // DANH SÁCH ẢNH ĐỂ CHỌN KHI CHỈNH SỬA
             string assetsPath = Server.MapPath("~/Assets");
@@ -641,7 +561,7 @@ namespace DoAnLapTrinhWeb.Controllers
             decimal? priceM,
             decimal? priceL,
             string image_url,
-            bool remove_image = false)
+            bool remove_image = false, SizePriceInput[] sizePrices = null)
         {
             using (var transaction = db.Database.BeginTransaction())
             try
@@ -677,20 +597,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     });
                 }
 
-                // KIỂM TRA GIÁ
-                if ((priceS.HasValue && priceS.Value < 0) ||
-                    (priceM.HasValue && priceM.Value < 0) ||
-                    (priceL.HasValue && priceL.Value < 0))
-                {
-                    return Json(new
-                    {
-                        success = false,
-                        message = "Giá sản phẩm không được âm."
-                    });
-                }
-
-                if (!ModelState.IsValid || new[] { priceS, priceM, priceL }.Any(p => p.HasValue && !OrderRules.ValidPrice(p.Value)))
-                    return Json(new { success = false, message = "Giá size phải không âm và có tối đa hai chữ số thập phân." });
+                var prices = ResolveSizePrices(sizePrices, priceS, priceM, priceL);
 
                 if (remove_image)
                 {
@@ -743,6 +650,9 @@ namespace DoAnLapTrinhWeb.Controllers
                         });
                     }
 
+                    if (cat.category_id.Trim() != prod.category_id?.Trim() && cat.status != "Active")
+                        return Json(new { success = false, message = "Chỉ có thể chuyển món sang danh mục đang hoạt động." });
+
                     prod.category_id = cat.category_id;
                 }
 
@@ -769,104 +679,19 @@ namespace DoAnLapTrinhWeb.Controllers
                     prod.status = status;
                 }
 
-                // =================================================
-                // LẤY DANH SÁCH SIZE HIỆN TẠI
-                // =================================================
-                var currentSizes = db.ProductSizes
-                    .Where(s =>
-                        s.product_id.Trim() == trimmedId)
-                    .ToList();
-
-                // =================================================
-                // CẬP NHẬT SIZE S
-                // =================================================
-                var sizeS = currentSizes.FirstOrDefault(s =>
-                    !string.IsNullOrWhiteSpace(s.size_name) &&
-                    (
-                        s.size_name.Trim() == "S" ||
-                        s.size_name.Trim() == "Size S"
-                    ));
-
-                if (priceS.HasValue)
+                var currentSizes = db.ProductSizes.Where(s => s.product_id == trimmedId).ToList();
+                foreach (var price in prices)
                 {
-                    if (sizeS != null)
+                    var existing = currentSizes.Where(s => s.definition_id == price.definition_id)
+                        .OrderByDescending(s => s.status == "Active").ThenBy(s => s.size_id).FirstOrDefault();
+                    if (existing != null)
                     {
-                        sizeS.price_add = priceS.Value;
+                        existing.price_add = price.price_add;
                     }
                     else
                     {
-                        db.ProductSizes.Add(new ProductSize
-                        {
-                            size_id = GenerateSizeId(
-                                trimmedId, "S"),
-
-                            product_id = trimmedId,
-                            size_name = "S",
-                            price_add = priceS.Value,
-                            status = "Active"
-                        });
-                    }
-                }
-
-                // =================================================
-                // CẬP NHẬT SIZE M
-                // =================================================
-                var sizeM = currentSizes.FirstOrDefault(s =>
-                    !string.IsNullOrWhiteSpace(s.size_name) &&
-                    (
-                        s.size_name.Trim() == "M" ||
-                        s.size_name.Trim() == "Size M"
-                    ));
-
-                if (priceM.HasValue)
-                {
-                    if (sizeM != null)
-                    {
-                        sizeM.price_add = priceM.Value;
-                    }
-                    else
-                    {
-                        db.ProductSizes.Add(new ProductSize
-                        {
-                            size_id = GenerateSizeId(
-                                trimmedId, "M"),
-
-                            product_id = trimmedId,
-                            size_name = "M",
-                            price_add = priceM.Value,
-                            status = "Active"
-                        });
-                    }
-                }
-
-                // =================================================
-                // CẬP NHẬT SIZE L
-                // =================================================
-                var sizeL = currentSizes.FirstOrDefault(s =>
-                    !string.IsNullOrWhiteSpace(s.size_name) &&
-                    (
-                        s.size_name.Trim() == "L" ||
-                        s.size_name.Trim() == "Size L"
-                    ));
-
-                if (priceL.HasValue)
-                {
-                    if (sizeL != null)
-                    {
-                        sizeL.price_add = priceL.Value;
-                    }
-                    else
-                    {
-                        db.ProductSizes.Add(new ProductSize
-                        {
-                            size_id = GenerateSizeId(
-                                trimmedId, "L"),
-
-                            product_id = trimmedId,
-                            size_name = "L",
-                            price_add = priceL.Value,
-                            status = "Active"
-                        });
+                        price.product_id = trimmedId;
+                        db.ProductSizes.Add(price);
                     }
                 }
 
@@ -876,6 +701,10 @@ namespace DoAnLapTrinhWeb.Controllers
                 db.SaveChanges();
                 transaction.Commit();
                 return Json(new { success = true, message = "Cập nhật sản phẩm thành công!" });
+            }
+            catch (InvalidDataException ex)
+            {
+                return Json(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -892,9 +721,10 @@ namespace DoAnLapTrinhWeb.Controllers
             }
         }
 
-        // =========================================================
-        // DELETE: XÓA SẢN PHẨM
-        // =========================================================
+        private IQueryable<string> ProductsWithReferences() => db.OrderDetails.Select(detail => detail.product_id)
+            .Union(db.ProductReviews.Select(review => review.product_id))
+            .Union(db.Recipes.Select(recipe => recipe.product_id));
+
         [HttpPost]
         public ActionResult Delete(string id)
         {
@@ -950,6 +780,9 @@ namespace DoAnLapTrinhWeb.Controllers
                             "Không thể xóa sản phẩm vì sản phẩm đã có đánh giá. Em có thể chuyển trạng thái sang Ngừng bán."
                     });
                 }
+
+                if (db.Recipes.Any(recipe => recipe.product_id == trimmedId))
+                    return Json(new { success = false, message = "Sản phẩm đang có công thức. Hãy chuyển sang Ngừng bán hoặc gỡ công thức trước khi xóa." });
 
                 // XÓA SIZE
                 var sizes = db.ProductSizes

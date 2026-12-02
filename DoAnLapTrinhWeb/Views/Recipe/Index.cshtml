@@ -95,7 +95,7 @@
                         </div>
                         <div class="col-6 col-md-4">
                             <div class="stat-box">
-                                <div class="text-muted small">KHẢ NĂNG PHA CHẾ TỒN KHO</div>
+                                <div class="text-muted small">KHẢ NĂNG PHA CHẾ TỪ KHO XUẤT</div>
                                 <div class="fs-5 fw-bold text-primary mt-1" id="statCapacity">0 ly</div>
                             </div>
                         </div>
@@ -117,7 +117,7 @@
                                     <th>TÊN NGUYÊN LIỆU</th>
                                     <th class="text-center">ĐỊNH LƯỢNG / LY</th>
                                     <th class="text-center">ÁP DỤNG SIZE</th>
-                                    <th class="text-end">TỒN KHO HIỆN TẠI</th>
+                                    <th class="text-end">TỒN TẠI KHO XUẤT</th>
                                     <th class="text-center" style="width: 100px;">THAO TÁC</th>
                                 </tr>
                             </thead>
@@ -151,9 +151,15 @@
                 <div class="modal-body py-3">
                     <form id="ingForm">
                         <div class="mb-3">
-                            <label class="form-label small fw-bold">Chọn Nguyên Liệu Trong Kho <span class="text-danger">*</span></label>
+                            <label for="selectRecipeWarehouse" class="form-label small fw-bold">Lọc theo kho xuất</label>
+                            <select class="form-select" id="selectRecipeWarehouse">
+                                <option value="">Tất cả kho</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="selectIngredientId" class="form-label small fw-bold">Chọn nguyên liệu <span class="text-danger">*</span></label>
                             <select class="form-select" id="selectIngredientId" required>
-                                <option value="">-- Đang nạp danh sách nguyên liệu... --</option>
+                                <option value="">-- Chọn nguyên liệu --</option>
                             </select>
                         </div>
                         <div class="row g-2 mb-3">
@@ -171,10 +177,11 @@
                             <select class="form-select" id="selectSizeId">
                                 <option value="">-- Dùng chung mọi Size --</option>
                             </select>
+                            <div class="form-text">Chọn đúng size cho ly và nắp. Thêm ống hút hoặc muỗng theo số cái dùng cho mỗi ly.</div>
                         </div>
                         <div class="p-2 rounded bg-light border d-flex align-items-center justify-content-between mb-2">
-                            <span class="small text-muted"><i class="fa-solid fa-boxes-stacked me-1"></i> Tồn kho thực tế:</span>
-                            <span id="ingStockDisplay" class="fw-bold text-dark small">0</span>
+                            <span class="small text-muted me-2" id="ingWarehouseDisplay">Tồn tại kho xuất</span>
+                            <span id="ingStockDisplay" class="fw-bold text-dark small text-nowrap">—</span>
                         </div>
                     </form>
                 </div>
@@ -199,8 +206,9 @@
         let currentSizes = [];
 
         $(document).ready(function () {
-            loadIngredientDropdown();
             loadDrinkList();
+            document.getElementById('addIngModal').addEventListener('show.bs.modal', loadIngredientDropdown);
+            $('#selectRecipeWarehouse').on('change', renderIngredientOptions);
 
             // Lọc nhanh theo từ khóa
             $('#searchDrinkInput').on('keyup', function () {
@@ -213,28 +221,52 @@
             $('#selectIngredientId').on('change', function () {
                 let id = $(this).val();
                 let ing = availableIngredients.find(x => x.id === id);
-                if (ing) {
-                    $('#ingUnitDisplay').val(ing.unit);
-                    $('#ingStockDisplay').text(ing.stock.toLocaleString('vi-VN') + ' ' + ing.unit);
-                } else {
-                    $('#ingUnitDisplay').val('');
-                    $('#ingStockDisplay').text('0');
-                }
+                $('#ingUnitDisplay').val(ing?.unit || '');
+                $('#ingWarehouseDisplay').text(ing?.warehouseName ? 'Tồn tại ' + ing.warehouseName : 'Tồn tại kho xuất');
+                $('#ingStockDisplay').text(ing ? ing.stock.toLocaleString('vi-VN') + ' ' + ing.unit : '—');
             });
         });
 
         // 1. Tải danh sách nguyên liệu từ kho
         function loadIngredientDropdown() {
-            $.getJSON('@Url.Action("GetAvailableIngredients", "Recipe")', function (res) {
-                if (res.success) {
+            const warehouse = document.getElementById('selectRecipeWarehouse');
+            const ingredient = document.getElementById('selectIngredientId');
+            const selectedWarehouse = warehouse.value;
+            warehouse.disabled = ingredient.disabled = true;
+            ingredient.replaceChildren(new Option('Đang tải nguyên liệu…', ''));
+
+            $.getJSON('@Url.Action("GetAvailableIngredients", "Recipe")')
+                .done(function (res) {
+                    if (!res.success) {
+                        ingredient.replaceChildren(new Option('Không tải được danh sách nguyên liệu.', ''));
+                        return;
+                    }
+
                     availableIngredients = res.data;
-                    let html = '<option value="">-- Chọn nguyên liệu từ kho --</option>';
-                    res.data.forEach(item => {
-                        html += `<option value="${item.id}">${item.id} - ${item.name} (${item.unit})</option>`;
-                    });
-                    $('#selectIngredientId').html(html);
-                }
+                    warehouse.replaceChildren(new Option('Tất cả kho', ''));
+                    res.warehouses.forEach(item => warehouse.add(new Option(item.name, item.id)));
+                    if (res.warehouses.some(item => String(item.id) === selectedWarehouse))
+                        warehouse.value = selectedWarehouse;
+                    renderIngredientOptions();
+                    warehouse.disabled = ingredient.disabled = false;
+                })
+                .fail(function () {
+                    ingredient.replaceChildren(new Option('Không tải được danh sách nguyên liệu.', ''));
+                });
+        }
+
+        function renderIngredientOptions() {
+            const warehouseId = document.getElementById('selectRecipeWarehouse').value;
+            const select = document.getElementById('selectIngredientId');
+            const selectedId = select.value;
+            const ingredients = availableIngredients.filter(item => !warehouseId || String(item.warehouseId) === warehouseId);
+            select.replaceChildren(new Option(ingredients.length ? '-- Chọn nguyên liệu --' : 'Kho này chưa có nguyên liệu phù hợp.', ''));
+            ingredients.forEach(item => {
+                const warehouseLabel = !warehouseId && item.warehouseName ? ' · ' + item.warehouseName : '';
+                select.add(new Option(`${item.id} - ${item.name} (${item.unit})${warehouseLabel}`, item.id));
             });
+            if (ingredients.some(item => item.id === selectedId)) select.value = selectedId;
+            $(select).trigger('change');
         }
 
         // 2. Tải danh sách đồ uống ở cột trái
@@ -299,7 +331,7 @@
 
             $.getJSON('@Url.Action("GetRecipeDetail", "Recipe")', { productId: id }, function (res) {
                 if (!res.success) {
-                    alert(res.message);
+                    AppDialog.show(res.message);
                     return;
                 }
 
@@ -393,10 +425,13 @@
         // 5. Mở Modal thêm nguyên liệu
         function openIngredientModal() {
             if (!currentDrinkId) {
-                alert("Vui lòng chọn 1 sản phẩm trước!");
+                AppDialog.show("Vui lòng chọn 1 sản phẩm trước!");
                 return;
             }
+            const warehouse = document.getElementById('selectRecipeWarehouse');
+            const selectedWarehouse = warehouse.value;
             $('#ingForm')[0].reset();
+            warehouse.value = selectedWarehouse;
             $('#selectIngredientId').val('').trigger('change');
             if (currentSizeId) {
                 $('#selectSizeId').val(currentSizeId);
@@ -412,12 +447,12 @@
             let sizeId = $('#selectSizeId').val();
 
             if (!ingId) {
-                alert("Vui lòng chọn nguyên liệu!");
+                AppDialog.show("Vui lòng chọn nguyên liệu!");
                 return;
             }
 
             if (isNaN(qty) || qty <= 0) {
-                alert("Vui lòng nhập định lượng lớn hơn 0!");
+                AppDialog.show("Vui lòng nhập định lượng lớn hơn 0!");
                 return;
             }
 
@@ -439,11 +474,11 @@
                         bootstrap.Modal.getInstance(document.getElementById('addIngModal')).hide();
                         selectDrink(currentDrinkId);
                     } else {
-                        alert(res.message);
+                        AppDialog.show(res.message);
                     }
                 },
                 error: function () {
-                    alert("Lỗi khi kết nối đến máy chủ.");
+                    AppDialog.show("Lỗi khi kết nối đến máy chủ.");
                 },
                 complete: function () {
                     $btn.prop('disabled', false).html('<i class="fa-solid fa-check me-1"></i> Lưu vào công thức');
@@ -452,8 +487,8 @@
         }
 
         // 7. Xóa nguyên liệu khỏi công thức
-        function deleteRecipe(recipeId) {
-            if (!confirm("Xác nhận xóa nguyên liệu này khỏi công thức?")) return;
+        async function deleteRecipe(recipeId) {
+            if (!await AppDialog.confirm("Xác nhận xóa nguyên liệu này khỏi công thức?")) return;
 
             $.ajax({
                 url: '@Url.Action("DeleteRecipeItem", "Recipe")',
@@ -463,11 +498,11 @@
                     if (res.success) {
                         selectDrink(currentDrinkId);
                     } else {
-                        alert(res.message);
+                        AppDialog.show(res.message);
                     }
                 },
                 error: function () {
-                    alert("Lỗi khi kết nối đến máy chủ.");
+                    AppDialog.show("Lỗi khi kết nối đến máy chủ.");
                 }
             });
         }

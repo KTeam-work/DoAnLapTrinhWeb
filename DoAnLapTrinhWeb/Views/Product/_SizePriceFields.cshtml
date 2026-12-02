@@ -1,0 +1,27 @@
+@model IEnumerable<DoAnLapTrinhWeb.Models.SizeDefinition>
+@{
+    var group = (string)ViewData["PriceGroup"];
+    var assigned = ViewData["ProductSizes"] as IEnumerable<DoAnLapTrinhWeb.Models.ProductSize>;
+    var displayCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+}
+
+<div class="row g-2" id="@group" data-decimal-separator="@System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator">
+    @foreach (var size in Model)
+    {
+        var id = group + "-" + size.id;
+        var current = assigned?.Where(item => item.definition_id == size.id)
+            .OrderByDescending(item => item.status == "Active").ThenBy(item => item.size_id).FirstOrDefault();
+        <div class="col-sm-6 col-lg-4">
+            <label for="@id" class="form-label small fw-semibold">@size.name (@size.symbol)</label>
+            <div class="input-group">
+                <input class="form-control" type="text" inputmode="decimal"
+                       id="@id" data-size-definition="@size.id" value="@(current?.price_add.ToString("#,0.##", displayCulture))" />
+                <span class="input-group-text">đ</span>
+            </div>
+        </div>
+    }
+    @if (!Model.Any())
+    {
+        <div class="col-12 small text-muted">Thêm kích thước trong <a href="@Url.Action("Index", "Size")">Quản lý kích thước</a> để nhập giá.</div>
+    }
+</div>

@@ -17,6 +17,7 @@ namespace DoAnLapTrinhWeb.Models
         public string size_id { get; set; }
         public string product_id { get; set; }
         public string size_name { get; set; }
+        public int definition_id { get; set; }
         public decimal price_add { get; set; }
         public string status { get; set; }
     

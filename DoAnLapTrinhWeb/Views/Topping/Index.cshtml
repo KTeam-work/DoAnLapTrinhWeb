@@ -65,7 +65,47 @@
 
 <link rel="stylesheet" href="~/Css/styleProduct_index.css" />
 
-<div class="product-page">
+<style>
+    #toppingContainer .topping-card:hover { transform: none; }
+
+    .topping-actions .topping-button {
+        --bs-btn-color: var(--brand-wine);
+        --bs-btn-border-color: var(--brand-border);
+        --bs-btn-hover-color: var(--brand-wine);
+        --bs-btn-hover-border-color: var(--brand-accent-text);
+        --bs-btn-hover-bg: var(--brand-soft);
+        --bs-btn-active-bg: var(--brand-soft);
+        --bs-btn-disabled-color: var(--brand-wine);
+        --bs-btn-disabled-border-color: var(--brand-border);
+        height: 42px;
+        border-radius: 9px;
+    }
+
+    .topping-actions .topping-icon-button { flex: 0 0 42px; }
+
+    .topping-actions .topping-delete {
+        --bs-btn-color: var(--brand-red);
+        --bs-btn-hover-color: var(--brand-red);
+        --bs-btn-hover-border-color: var(--brand-red);
+    }
+
+    .topping-modal-dismiss {
+        --bs-btn-color: var(--brand-wine);
+        --bs-btn-border-color: var(--brand-border);
+        --bs-btn-hover-color: var(--brand-wine);
+        --bs-btn-hover-bg: var(--brand-soft);
+        --bs-btn-hover-border-color: var(--brand-accent-text);
+        min-width: 5rem;
+        padding: 10px 18px;
+        border-radius: 8px;
+        font-size: inherit;
+        line-height: inherit;
+        font-weight: 600;
+    }
+</style>
+
+<div class="product-page" id="toppingPage" data-next-id="@ViewBag.NextToppingId">
+    @Html.AntiForgeryToken()
 
     <!-- HEADER -->
 
@@ -320,7 +360,7 @@
      tabindex="-1"
      aria-hidden="true">
 
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
 
         <div class="modal-content">
 
@@ -345,7 +385,7 @@
 
                 <button type="button"
                         class="btn-close"
-                        onclick="closeToppingModal()">
+                        data-bs-dismiss="modal" aria-label="Đóng">
                 </button>
 
             </div>
@@ -353,6 +393,7 @@
 
             <div class="modal-body">
 
+                <div id="toppingFormError" class="alert alert-danger py-2" role="alert" hidden></div>
                 <input type="hidden"
                        id="toppingEditId" />
 
@@ -366,6 +407,7 @@
                     <input type="text"
                            id="toppingId"
                            class="form-control"
+                           placeholder="Tự tạo khi lưu"
                            readonly />
 
                 </div>
@@ -381,6 +423,7 @@
                     <input type="text"
                            id="toppingName"
                            class="form-control"
+                           maxlength="100"
                            placeholder="Ví dụ: Trân châu hoàng kim..." />
 
                 </div>
@@ -395,11 +438,12 @@
 
                     <div class="input-group">
 
-                        <input type="number"
+                        <input type="text"
                                id="toppingPrice"
                                class="form-control"
-                               min="0"
-                               placeholder="5000" />
+                               inputmode="decimal"
+                               data-decimal-separator="@System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator"
+                               placeholder="5.000" />
 
                         <span class="input-group-text">
                             đ
@@ -410,18 +454,30 @@
                 </div>
 
 
-                <div class="mb-3">
-
-                    <label class="modal-label">
-                        Ký hiệu
-                    </label>
-
-                    <input type="text"
-                           id="toppingShort"
-                           class="form-control"
-                           maxlength="3"
-                           placeholder="TC" />
-
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-7">
+                        <label for="toppingIngredient" class="modal-label">
+                            Nguyên liệu trong kho <span class="text-danger">*</span>
+                        </label>
+                        <select id="toppingIngredient" class="form-select" required>
+                            <option value="">-- Chọn nguyên liệu --</option>
+                            @foreach (var ingredient in ViewBag.Ingredients)
+                            {
+                                <option value="@ingredient.ingredient_id.Trim()" data-unit="@ingredient.unit">
+                                    @ingredient.name @(ingredient.status == "Active" ? "" : "(Ngừng dùng)")
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-5">
+                        <label for="toppingIngredientQuantity" class="modal-label">
+                            Định lượng mỗi phần <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <input type="text" id="toppingIngredientQuantity" class="form-control" inputmode="decimal" required />
+                            <span class="input-group-text" id="toppingIngredientUnit">—</span>
+                        </div>
+                    </div>
                 </div>
 
 
@@ -452,8 +508,8 @@
             <div class="modal-footer">
 
                 <button type="button"
-                        class="btn-filter"
-                        onclick="closeToppingModal()">
+                        class="btn topping-modal-dismiss"
+                        data-bs-dismiss="modal">
 
                     Hủy
 
@@ -461,6 +517,7 @@
 
 
                 <button type="button"
+                        id="saveToppingButton"
                         class="btn-save"
                         onclick="saveTopping()">
 
@@ -505,7 +562,7 @@
 
                 <button type="button"
                         class="btn-close"
-                        onclick="closeToppingViewModal()">
+                        data-bs-dismiss="modal" aria-label="Đóng">
                 </button>
 
             </div>
@@ -559,12 +616,17 @@
                 </div>
 
 
-                <div>
+                <div class="mb-3">
+                    <label for="viewToppingIngredient" class="modal-label">
+                        Nguyên liệu và định lượng mỗi phần
+                    </label>
+                    <input type="text" id="viewToppingIngredient" class="form-control" readonly />
+                </div>
 
+                <div>
                     <label class="modal-label">
                         Số sản phẩm đang sử dụng
                     </label>
-
                     <input type="text"
                            id="viewToppingProductCount"
                            class="form-control"
@@ -578,8 +640,8 @@
             <div class="modal-footer">
 
                 <button type="button"
-                        class="btn-filter"
-                        onclick="closeToppingViewModal()">
+                        class="btn topping-modal-dismiss"
+                        data-bs-dismiss="modal">
 
                     Đóng
 
@@ -604,20 +666,71 @@
     document.addEventListener("DOMContentLoaded", function () {
         toppingModalInstance = new bootstrap.Modal(document.getElementById("toppingModal"));
         toppingViewModalInstance = new bootstrap.Modal(document.getElementById("toppingViewModal"));
+        document.getElementById("toppingPrice").addEventListener("input", formatPriceInput);
+        document.getElementById("toppingIngredient").addEventListener("change", updateToppingIngredientUnit);
+        document.getElementById("toppingContainer").addEventListener("click", function (event) {
+            const button = event.target.closest("button[data-topping-action]");
+            if (!button || button.disabled) return;
+
+            const id = button.dataset.toppingId;
+            switch (button.dataset.toppingAction) {
+                case "view": viewTopping(id); break;
+                case "edit": editTopping(id); break;
+                case "delete": deleteTopping(id, false); break;
+                case "stop": deleteTopping(id, true); break;
+            }
+        });
         renderToppings();
     });
 
-    function generateToppingId() {
-        return "TP" + Math.floor(1000000 + Math.random() * 9000000);
+    function showToppingFormError(message) {
+        const error = document.getElementById("toppingFormError");
+        error.textContent = message;
+        error.hidden = !message;
+    }
+
+    function updateToppingIngredientUnit() {
+        const selection = document.getElementById("toppingIngredient").selectedOptions[0];
+        document.getElementById("toppingIngredientUnit").textContent = selection?.dataset.unit || "—";
+    }
+
+    function formatToppingPrice(value) {
+        const parts = value.replace(/\./g, "").match(/^(\d+)(,\d*)?$/);
+        if (!parts) return value;
+        return parts[1].replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (parts[2] || "");
+    }
+
+    function formatPriceInput(event) {
+        const input = event.target;
+        const pastedDecimal = event.inputType === "insertFromPaste" && /^\d+\.\d{1,2}$/.test(input.value);
+        const typedDecimal = event.inputType === "insertText" && event.data === "." &&
+            input.selectionStart === input.value.length && input.value.endsWith(".") && !input.value.includes(",");
+        let value = input.value;
+        if (typedDecimal) value = value.slice(0, -1) + ",";
+        else if (pastedDecimal) value = value.replace(".", ",");
+        const formatted = formatToppingPrice(value);
+        if (formatted === input.value) return;
+
+        let remaining = value.slice(0, input.selectionStart).replace(/\./g, "").length;
+        let caret = 0;
+        while (remaining > 0 && caret < formatted.length) {
+            if (formatted[caret] !== ".") remaining--;
+            caret++;
+        }
+        input.value = formatted;
+        input.setSelectionRange(caret, caret);
     }
 
     function openAddTopping() {
+        showToppingFormError("");
         document.getElementById("toppingModalTitle").innerHTML = '<i class="bi bi-plus-circle-fill me-2"></i>Thêm topping';
         document.getElementById("toppingEditId").value = "";
-        document.getElementById("toppingId").value = generateToppingId();
+        document.getElementById("toppingId").value = document.getElementById("toppingPage").dataset.nextId || "";
         document.getElementById("toppingName").value = "";
         document.getElementById("toppingPrice").value = "";
-        document.getElementById("toppingShort").value = "";
+        document.getElementById("toppingIngredient").value = "";
+        document.getElementById("toppingIngredientQuantity").value = "";
+        updateToppingIngredientUnit();
         document.getElementById("toppingStatus").value = "Đang bán";
         toppingModalInstance.show();
     }
@@ -626,12 +739,17 @@
         var item = toppingData.find(function (x) { return x.Id === id; });
         if (!item) return;
 
+        showToppingFormError("");
+
         document.getElementById("toppingModalTitle").innerHTML = '<i class="bi bi-pencil-fill me-2"></i>Chỉnh sửa topping';
         document.getElementById("toppingEditId").value = item.Id;
         document.getElementById("toppingId").value = item.Id;
         document.getElementById("toppingName").value = item.Name;
-        document.getElementById("toppingPrice").value = item.Price;
-        document.getElementById("toppingShort").value = item.Short;
+        document.getElementById("toppingPrice").value = formatToppingPrice(String(item.Price).replace(".", ","));
+        document.getElementById("toppingIngredient").value = item.IngredientId || "";
+        document.getElementById("toppingIngredientQuantity").value = item.IngredientQuantity == null
+            ? "" : String(item.IngredientQuantity).replace(".", ",");
+        updateToppingIngredientUnit();
         document.getElementById("toppingStatus").value = item.Status;
 
         toppingModalInstance.show();
@@ -639,46 +757,66 @@
 
     // Gửi AJAX lưu dữ liệu (Thêm hoặc Sửa) xuống CSDL qua ToppingController
     async function saveTopping() {
+        const saveButton = document.getElementById("saveToppingButton");
+        if (saveButton.disabled) return;
+        showToppingFormError("");
         var editId = document.getElementById("toppingEditId").value;
-        var id = document.getElementById("toppingId").value.trim();
         var name = document.getElementById("toppingName").value.trim();
-        var price = document.getElementById("toppingPrice").value;
-        var shortCode = document.getElementById("toppingShort").value.trim();
+        const priceInput = document.getElementById("toppingPrice");
+        const ingredientId = document.getElementById("toppingIngredient").value;
+        const quantity = document.getElementById("toppingIngredientQuantity").value.trim().replace(",", ".");
         var status = document.getElementById("toppingStatus").value;
 
         if (!name) {
-            alert("Vui lòng nhập tên topping.");
+            showToppingFormError("Vui lòng nhập tên topping.");
             return;
         }
 
-        if (price === "" || Number(price) < 0) {
-            alert("Vui lòng nhập giá hợp lệ.");
+        const price = priceInput.value.replace(/\./g, "");
+        if (!/^\d+(,\d{1,2})?$/.test(price) || Number(price.replace(",", ".")) > 9999999999.99) {
+            showToppingFormError("Nhập giá không âm, tối đa hai chữ số thập phân.");
+            return;
+        }
+        if (!ingredientId) {
+            showToppingFormError("Vui lòng chọn nguyên liệu trong kho.");
+            return;
+        }
+        if (!/^\d+(\.\d{1,3})?$/.test(quantity) || Number(quantity) <= 0 || Number(quantity) > 999999999.999) {
+            showToppingFormError("Định lượng mỗi phần phải lớn hơn 0 và có tối đa ba chữ số thập phân.");
             return;
         }
 
         var formData = new URLSearchParams();
-        formData.append("id", id);
+        if (editId) formData.append("id", editId);
         formData.append("name", name);
-        formData.append("price", price);
-        formData.append("shortCode", shortCode);
+        formData.append("price", price.replace(",", priceInput.dataset.decimalSeparator));
+        formData.append("ingredientId", ingredientId);
+        formData.append("ingredientQuantity", quantity.replace(".", priceInput.dataset.decimalSeparator));
         formData.append("status", status);
+        formData.append("__RequestVerificationToken", document.querySelector('#toppingPage input[name="__RequestVerificationToken"]').value);
 
         var url = editId === "" ? '@Url.Action("Create", "Topping")' : '@Url.Action("Edit", "Topping")';
 
+        saveButton.disabled = true;
         try {
             let res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: formData.toString()
             });
+            if (!res.ok) throw new Error("Invalid response");
             let result = await res.json();
-            alert(result.message);
             if (result.success) {
+                await AppDialog.show(result.message, "success");
                 window.location.reload();
+            } else {
+                await AppDialog.show(result.message);
             }
         } catch (err) {
             console.error(err);
-            alert("Lỗi kết nối máy chủ.");
+            await AppDialog.show("Không thể lưu topping. Vui lòng thử lại.");
+        } finally {
+            saveButton.disabled = false;
         }
     }
 
@@ -690,6 +828,9 @@
         document.getElementById("viewToppingName").textContent = item.Name;
         document.getElementById("viewToppingId").value = item.Id;
         document.getElementById("viewToppingPrice").value = "+" + Number(item.Price).toLocaleString("vi-VN") + " đ";
+        document.getElementById("viewToppingIngredient").value = item.IngredientId
+            ? item.IngredientName + " · " + Number(item.IngredientQuantity).toLocaleString("vi-VN") + " " + item.IngredientUnit
+            : "Chưa gắn nguyên liệu";
         document.getElementById("viewToppingProductCount").value = item.ProductCount + " sản phẩm";
         document.getElementById("viewToppingStatus").innerHTML = item.Status === "Đang bán"
             ? '<span class="status-badge available"><i class="bi bi-circle-fill"></i> Đang bán</span>'
@@ -699,14 +840,19 @@
     }
 
     // Gửi AJAX xóa dữ liệu khỏi CSDL qua ToppingController
-    async function deleteTopping(id) {
+    async function deleteTopping(id, stopSelling) {
         var item = toppingData.find(function (x) { return x.Id === id; });
         if (!item) return;
 
-        if (!confirm("Bạn có chắc chắn muốn xóa topping '" + item.Name + "' này không?")) return;
+        const message = stopSelling
+            ? "Ngừng bán topping “" + item.Name + "”? Topping sẽ được ẩn khỏi lựa chọn cho đơn mới."
+            : "Xóa topping “" + item.Name + "”?";
+        if (!await AppDialog.confirm(message)) return;
 
         var formData = new URLSearchParams();
         formData.append("id", id);
+        formData.append("stopSelling", stopSelling);
+        formData.append("__RequestVerificationToken", document.querySelector('#toppingPage input[name="__RequestVerificationToken"]').value);
 
         try {
             let res = await fetch('@Url.Action("Delete", "Topping")', {
@@ -715,13 +861,13 @@
                 body: formData.toString()
             });
             let result = await res.json();
-            alert(result.message);
+            await AppDialog.show(result.message, result.success ? "success" : "error");
             if (result.success) {
                 window.location.reload();
             }
         } catch (err) {
             console.error(err);
-            alert("Lỗi kết nối máy chủ.");
+            AppDialog.show("Lỗi kết nối máy chủ.");
         }
     }
 
@@ -742,7 +888,12 @@
         filtered.forEach(function (item) {
             var col = document.createElement("div");
             col.className = "col-xl-4 col-md-6";
-            col.innerHTML = '<div class="topping-card border rounded-4 h-100 p-4" style="background:#ffffff;box-shadow:0 8px 24px rgba(33,52,48,.06);">' +
+            const id = escapeHtml(item.Id);
+            const lastAction = item.CanDelete ? "delete" : "stop";
+            const alreadyStopped = !item.CanDelete && item.Status === "Ngừng bán";
+            const actionLabel = alreadyStopped ? "Đã ngừng bán" : (item.CanDelete ? "Xóa" : "Ngừng bán");
+            const actionIcon = item.CanDelete ? "bi-trash-fill" : "bi-pause-fill";
+            col.innerHTML = '<div class="topping-card d-flex flex-column border rounded-4 h-100 p-4" style="background:#ffffff;box-shadow:0 8px 24px rgba(33,52,48,.06);">' +
                 '<div class="d-flex align-items-start justify-content-between">' +
                 '<div class="topping-icon rounded-4 d-flex align-items-center justify-content-center" style="width:64px;height:64px;background:#eaf3ef;color:#20584f;font-weight:800;font-size:18px;">' +
                 escapeHtml(item.Short) +
@@ -752,8 +903,9 @@
                 '<div class="mt-4">' +
                 '<div class="small" style="color:#78837e;">' + escapeHtml(item.Id) + '</div>' +
                 '<div class="product-name mt-1" style="font-size:20px;">' + escapeHtml(item.Name) + '</div>' +
+                (item.IngredientId ? '' : '<div class="small text-muted mt-1">Chưa gắn nguyên liệu</div>') +
                 '</div>' +
-                '<div class="d-flex align-items-end justify-content-between mt-4">' +
+                '<div class="d-flex align-items-end justify-content-between mt-4 mb-4">' +
                 '<div>' +
                 '<div class="small" style="color:#78837e;">Giá thêm</div>' +
                 '<div class="product-price" style="font-size:23px;">+' + Number(item.Price).toLocaleString("vi-VN") + ' đ</div>' +
@@ -763,10 +915,11 @@
                 '<div style="font-size:18px;font-weight:800;color:#213430;">' + item.ProductCount + '</div>' +
                 '</div>' +
                 '</div>' +
-                '<div class="d-flex gap-2 mt-4 pt-3 border-top">' +
-                '<button type="button" class="btn-filter flex-grow-1" onclick="viewTopping(\'' + item.Id + '\')"><i class="bi bi-eye-fill me-1"></i>Xem</button>' +
-                '<button type="button" class="btn-filter" onclick="editTopping(\'' + item.Id + '\')"><i class="bi bi-pencil-fill"></i></button>' +
-                '<button type="button" class="action-btn delete-btn" onclick="deleteTopping(\'' + item.Id + '\')"><i class="bi bi-trash-fill"></i></button>' +
+                '<div class="topping-actions d-flex gap-2 mt-auto pt-3 border-top">' +
+                '<button type="button" class="btn btn-sm topping-button flex-grow-1 fw-semibold" data-topping-action="view" data-topping-id="' + id + '"><i class="bi bi-eye-fill me-1" aria-hidden="true"></i>Xem</button>' +
+                '<button type="button" class="btn btn-sm topping-button topping-icon-button px-0" data-topping-action="edit" data-topping-id="' + id + '" title="Chỉnh sửa" aria-label="Chỉnh sửa"><i class="bi bi-pencil-fill" aria-hidden="true"></i></button>' +
+                '<button type="button" class="btn btn-sm topping-button topping-icon-button px-0' + (item.CanDelete ? ' topping-delete' : '') + '" data-topping-action="' + lastAction + '" data-topping-id="' + id +
+                '" title="' + actionLabel + '" aria-label="' + actionLabel + '"' + (alreadyStopped ? ' disabled' : '') + '><i class="bi ' + actionIcon + '" aria-hidden="true"></i></button>' +
                 '</div>' +
                 '</div>';
             container.appendChild(col);
@@ -779,9 +932,6 @@
         document.getElementById("toppingTotal").textContent = toppingData.length;
         document.getElementById("toppingInactive").textContent = inactive;
     }
-
-    function closeToppingModal() { if (toppingModalInstance) toppingModalInstance.hide(); }
-    function closeToppingViewModal() { if (toppingViewModalInstance) toppingViewModalInstance.hide(); }
 
     function escapeHtml(value) {
         return String(value == null ? "" : value)

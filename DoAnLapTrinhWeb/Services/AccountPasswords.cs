@@ -12,9 +12,20 @@ namespace DoAnLapTrinhWeb.Services
         private const string Prefix = "pbkdf2-sha256$";
         private const int Iterations = 600000;
         private const string ResetPurpose = "LumiTea.PasswordReset.v1";
+        private const string InvitationPrefix = "invite$";
+
+        internal static bool IsInvitationPending(string stored) =>
+            stored != null && stored.StartsWith(InvitationPrefix, StringComparison.Ordinal);
+
+        internal static string NewInvitationCredential()
+        {
+            var value = new byte[32];
+            using (var random = RandomNumberGenerator.Create()) random.GetBytes(value);
+            return InvitationPrefix + Convert.ToBase64String(value);
+        }
 
         internal static bool MeetsPolicy(string value) => value != null && value.Length <= 128
-            && Regex.IsMatch(value, @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9\s])\S{8,}$");
+            && Regex.IsMatch(value, @"\A(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^a-zA-Z0-9\s])\S{8,}\z");
 
         internal static string Hash(string value)
         {
@@ -24,11 +35,13 @@ namespace DoAnLapTrinhWeb.Services
                 return Prefix + Convert.ToBase64String(salt) + "$" + Convert.ToBase64String(derive.GetBytes(32));
         }
 
-        internal static bool IsLegacy(string stored) => stored != null && !stored.StartsWith(Prefix, StringComparison.Ordinal);
+        internal static bool IsLegacy(string stored) => stored != null &&
+            !stored.StartsWith(Prefix, StringComparison.Ordinal) && !IsInvitationPending(stored);
 
         internal static bool Verify(string value, string stored)
         {
-            if (string.IsNullOrEmpty(value) || value.Length > 255 || string.IsNullOrEmpty(stored)) return false;
+            if (string.IsNullOrEmpty(value) || value.Length > 255 || string.IsNullOrEmpty(stored) || IsInvitationPending(stored))
+                return false;
             if (IsLegacy(stored)) return Equal(Encoding.UTF8.GetBytes(value), Encoding.UTF8.GetBytes(stored));
 
             try
@@ -44,9 +57,10 @@ namespace DoAnLapTrinhWeb.Services
             catch (FormatException) { return false; }
         }
 
-        internal static string CreateResetToken(string userId, string stored)
+        internal static string CreateResetToken(string userId, string stored, bool invitation = false)
         {
-            var payload = userId.Trim() + "|" + DateTime.UtcNow.AddMinutes(30).Ticks + "|" + Fingerprint(stored);
+            var validity = invitation ? TimeSpan.FromDays(1) : TimeSpan.FromMinutes(30);
+            var payload = userId.Trim() + "|" + DateTime.UtcNow.Add(validity).Ticks + "|" + Fingerprint(stored);
             return HttpServerUtility.UrlTokenEncode(MachineKey.Protect(Encoding.UTF8.GetBytes(payload), ResetPurpose));
         }
 

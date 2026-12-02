@@ -4,6 +4,7 @@ using System.Data.Entity;
 using System.Linq;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models; // Namespace chứa các file Model Entity và DbContext
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -76,6 +77,7 @@ namespace DoAnLapTrinhWeb.Controllers
                         price_add = s.price_add
                     }).ToList();
 
+                var stockByIngredient = WarehouseStockService.GetIssueStock(db);
                 // Lấy danh sách định lượng nguyên liệu trong bảng Recipe
                 var recipes = db.Recipes
                     .Include(r => r.Ingredient)
@@ -87,7 +89,7 @@ namespace DoAnLapTrinhWeb.Controllers
                         ingredient_id = r.ingredient_id.Trim(),
                         ingredient_name = r.Ingredient != null ? r.Ingredient.name : "N/A",
                         unit = !string.IsNullOrEmpty(r.unit) ? r.unit : (r.Ingredient != null ? r.Ingredient.unit : ""),
-                        stock = r.Ingredient != null ? r.Ingredient.quantity_in_stock : 0,
+                        stock = stockByIngredient.TryGetValue(r.ingredient_id.Trim(), out var stock) ? stock : 0m,
                         quantity = r.quantity,
                         size_id = !string.IsNullOrEmpty(r.size_id) ? r.size_id.Trim() : null
                     }).ToList();
@@ -118,18 +120,27 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             try
             {
+                var stockByIngredient = WarehouseStockService.GetIssueStock(db);
+                var mainWarehouseId = WarehouseStockService.GetMainWarehouseId(db);
+                var warehouses = db.Warehouses.OrderBy(w => w.name).Select(w => new { w.id, w.name }).ToList();
+                var warehouseNames = warehouses.ToDictionary(w => w.id, w => w.name);
                 var list = db.Ingredients
-                    .Where(i => i.status == "Active" || string.IsNullOrEmpty(i.status))
+                    .Where(i => !i.is_order_bag && (i.status == "Active" || string.IsNullOrEmpty(i.status)))
+                    .OrderBy(i => i.name)
                     .AsEnumerable()
-                    .Select(i => new
+                    .Select(i =>
                     {
-                        id = i.ingredient_id.Trim(),
-                        name = i.name,
-                        unit = i.unit,
-                        stock = i.quantity_in_stock
+                        var id = i.ingredient_id.Trim();
+                        var warehouseId = i.issue_warehouse_id ?? mainWarehouseId;
+                        return new
+                        {
+                            id, i.name, i.unit, warehouseId,
+                            warehouseName = warehouseNames.TryGetValue(warehouseId, out var name) ? name : "",
+                            stock = stockByIngredient.TryGetValue(id, out var stock) ? stock : 0m
+                        };
                     }).ToList();
 
-                return Json(new { success = true, data = list }, JsonRequestBehavior.AllowGet);
+                return Json(new { success = true, data = list, warehouses }, JsonRequestBehavior.AllowGet);
             }
             catch (Exception ex)
             {
@@ -191,6 +202,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 if (ingredient == null || !db.Products.Any(p => p.product_id == productId) ||
                     (sizeId != null && !db.ProductSizes.Any(s => s.size_id == sizeId && s.product_id == productId)))
                     return Json(new { success = false, message = "Sản phẩm, size hoặc nguyên liệu không hợp lệ." });
+                if (ingredient.is_order_bag)
+                    return Json(new { success = false, message = "Túi đóng gói được tính theo đơn hàng." });
 
                 if (!string.IsNullOrWhiteSpace(unit) && !string.Equals(unit.Trim(), ingredient.unit.Trim(), StringComparison.OrdinalIgnoreCase))
                     return Json(new { success = false, message = "Định lượng phải dùng đơn vị tồn kho: " + ingredient.unit + "." });

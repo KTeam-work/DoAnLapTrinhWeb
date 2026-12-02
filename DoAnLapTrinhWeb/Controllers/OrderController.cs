@@ -95,6 +95,7 @@ namespace DoAnLapTrinhWeb.Controllers
 
         public class PosOrderRequest
         {
+            public bool UseBag { get; set; }
             public string CustomerPhone { get; set; }
             public string CustomerName { get; set; }
             public int? PagerNumber { get; set; }
@@ -253,6 +254,7 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 try
                 {
+                    WarehouseStockService.LockOrderStock(db);
                     if (pendingOrderId != null)
                     {
                         var previous = OrderRules.LockOrder(db, pendingOrderId);
@@ -290,6 +292,8 @@ namespace DoAnLapTrinhWeb.Controllers
                     order = new Order
                     {
                         order_id = OrderRules.NewId("OD"), user_id = userId, customer_id = customerId,
+                        warehouse_id = WarehouseStockService.GetMainWarehouseId(db),
+                        bag_ingredient_id = OrderRules.GetOrderBagId(db),
                         source = "Online", delivery_type = DeliveryType, status = "Pending",
                         voucher_id = voucher?.voucher_id, discount_amount = discount + redeemed * OrderRules.PointValue,
                         total_amount = payable, redeemed_points = redeemed, created_at = DateTime.Now,
@@ -297,10 +301,13 @@ namespace DoAnLapTrinhWeb.Controllers
                         note = ("Người nhận: " + FullName + " | SĐT: " + Phone + " | " + OrderNote).TrimEnd(' ', '|')
                     };
                     db.Orders.Add(order);
-                    OrderRules.AddLines(db, order.order_id, items);
+                    var details = OrderRules.AddLines(db, order.order_id, items);
                     OrderRules.RecordStatus(db, order, null, userId);
                     AddPayment(order, PaymentMethod, payable == 0m);
                     db.SaveChanges();
+                    OrderRules.ReserveIngredients(db, order,
+                        PaymentMethod == "VNPay" && payable > 0m ?
+                            (DateTime?)DateTime.UtcNow.AddMinutes(OrderRules.VnPayHoldMinutes) : null, details);
                     transaction.Commit();
                 }
                 catch (InvalidOperationException ex)
@@ -522,6 +529,15 @@ namespace DoAnLapTrinhWeb.Controllers
 
             using (var transaction = db.Database.BeginTransaction())
             {
+                try
+                {
+                    WarehouseStockService.LockOrderStock(db);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    TempData["TrackingError"] = ex.Message;
+                    return RedirectToAction("Tracking", new { id = OrderId.Trim() });
+                }
                 var order = OrderRules.LockOrder(db, OrderId.Trim());
                 if (order == null || !OrderRules.OwnedOrders(db, userId).Any(o => o.order_id == order.order_id))
                     return HttpNotFound();
@@ -568,6 +584,7 @@ namespace DoAnLapTrinhWeb.Controllers
 
             // Sửa 'Available' thành 'Active' cho khớp với CHECK CONSTRAINT của bảng Toppings trong QLTS.sql
             ViewBag.Toppings = db.Toppings.Where(t => t.status == "Active").ToList();
+            ViewBag.HasOrderBag = OrderRules.GetOrderBagId(db) != null;
 
             return View();
         }
@@ -595,6 +612,7 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 try
                 {
+                    WarehouseStockService.LockOrderStock(db);
                     if (request.PagerNumber.HasValue && db.Orders.Any(o => o.pager_number == request.PagerNumber &&
                         (o.status == "Pending" || o.status == "Confirmed" || o.status == "Preparing" || o.status == "Ready")))
                         throw new InvalidOperationException("Thẻ rung đang được dùng cho đơn khác.");
@@ -616,9 +634,15 @@ namespace DoAnLapTrinhWeb.Controllers
                         customer.loyalty_point < request.UsedPoints || discount > subtotal))
                         throw new InvalidOperationException("Không đủ điểm hoặc số điểm vượt giá trị đơn hàng.");
 
+                    var bagId = request.UseBag ? OrderRules.GetOrderBagId(db) : null;
+                    if (request.UseBag && bagId == null)
+                        throw new InvalidOperationException("Chưa cấu hình nguyên liệu túi đóng gói.");
+
                     var order = new Order
                     {
                         order_id = OrderRules.NewId("OD"), customer_id = customer?.customer_id, user_id = customer?.user_id,
+                        warehouse_id = WarehouseStockService.GetMainWarehouseId(db),
+                        bag_ingredient_id = bagId,
                         source = "POS", delivery_type = "Pickup", delivery_address = "Tại quầy",
                         status = request.PagerNumber.HasValue ? "Preparing" : "Completed",
                         total_amount = subtotal - discount, discount_amount = discount, redeemed_points = request.UsedPoints,
@@ -634,6 +658,8 @@ namespace DoAnLapTrinhWeb.Controllers
                     var payment = AddPayment(order, request.PaymentMethod, paid: true);
                     if (order.status == "Completed")
                         OrderRules.Complete(db, order, payment, actor, allowCashSettlement: true, details: details);
+                    else
+                        OrderRules.ConsumeIngredientsOnce(db, order, actor, details);
                     db.SaveChanges();
                     transaction.Commit();
                     return Json(new { success = true, orderId = order.order_id, message = "Thanh toán thành công!" });

@@ -122,17 +122,11 @@
     <!-- Thông báo Alert -->
     @if (TempData["Success"] != null)
     {
-        <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-3" role="alert">
-            <i class="fa-solid fa-circle-check me-2"></i>@TempData["Success"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <span hidden data-action-result="success" data-message="@TempData["Success"]"></span>
     }
     @if (TempData["Error"] != null)
     {
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm mb-3" role="alert">
-            <i class="fa-solid fa-triangle-exclamation me-2"></i>@TempData["Error"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <span hidden data-action-result="error" data-message="@TempData["Error"]"></span>
     }
 
     <!-- 1. Tiêu đề trang -->
@@ -251,6 +245,8 @@
                         {
                             bool hasCheckedIn = item.check_in != null;
                             bool hasCheckedOut = item.check_out != null;
+                            bool isLate = hasCheckedIn && item.Shift != null &&
+                                item.check_in.Value >= item.work_date.Date.Add(item.Shift.start_time).AddMinutes(5);
 
                             <tr>
                                 <td>
@@ -280,14 +276,16 @@
                                     }
                                     else if (!hasCheckedOut)
                                     {
-                                        <span class="status-badge status-working">
-                                            <i class="fa-solid fa-spinner fa-spin"></i> Đang làm việc
+                                        <span class="status-badge @(isLate ? "status-pending" : "status-working")">
+                                            <i class="@(isLate ? "fa-regular fa-clock" : "fa-solid fa-spinner fa-spin")"></i>
+                                            @(isLate ? "Đang làm việc - Đi trễ" : "Đang làm việc")
                                         </span>
                                     }
                                     else
                                     {
                                         <span class="status-badge status-completed">
-                                            <i class="fa-solid fa-circle-check"></i> Đã hoàn thành
+                                            <i class="fa-solid fa-circle-check"></i>
+                                            @(isLate ? "Đã hoàn thành - Đi trễ" : "Đã hoàn thành")
                                         </span>
                                     }
                                 </td>
@@ -331,25 +329,25 @@
     setInterval(updateClock, 1000);
     updateClock();
 
-    function handleCheckOut(staffShiftId) {
-        if (!confirm("Xác nhận bạn muốn kết thúc ca làm việc (Ra ca)?")) return;
-        $.post('@Url.Action("CheckOut", "Shift")', { staffShiftId: staffShiftId }, function (res) {
+    async function handleCheckOut(staffShiftId) {
+        if (!await AppDialog.confirm("Xác nhận bạn muốn kết thúc ca làm việc (Ra ca)?")) return;
+        $.post('@Url.Action("CheckOut", "Shift")', { staffShiftId: staffShiftId }, async function (res) {
             if (res.success) {
-                alert(res.message);
+                await AppDialog.show(res.message, 'success');
                 location.reload();
             } else {
-                alert(res.message);
+                AppDialog.show(res.message);
             }
         });
     }
 
-    function deleteShift(id) {
-        if (!confirm("Bạn có chắc chắn muốn hủy ca trực này?")) return;
+    async function deleteShift(id) {
+        if (!await AppDialog.confirm("Bạn có chắc chắn muốn hủy ca trực này?")) return;
         $.post('@Url.Action("DeleteShift", "Shift")', { id: id }, function (res) {
             if (res.success) {
                 location.reload();
             } else {
-                alert(res.message);
+                AppDialog.show(res.message);
             }
         });
     }

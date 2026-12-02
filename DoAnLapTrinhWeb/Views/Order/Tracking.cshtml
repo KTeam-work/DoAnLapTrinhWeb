@@ -78,7 +78,7 @@
 
                     @if (TempData["TrackingError"] != null)
                     {
-                        <p class="alert alert-warning">@TempData["TrackingError"]</p>
+                        <span hidden data-action-result="error" data-message="@TempData["TrackingError"]"></span>
                     }
                     @if (ViewBag.CanConfirmReceived == true)
                     {

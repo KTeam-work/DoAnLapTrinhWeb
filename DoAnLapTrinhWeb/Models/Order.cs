@@ -23,6 +23,9 @@ namespace DoAnLapTrinhWeb.Models
         }
     
         public string order_id { get; set; }
+        public int warehouse_id { get; set; }
+        public DateTime? stock_consumed_at { get; set; }
+        public string bag_ingredient_id { get; set; }
         public string customer_id { get; set; }
         public string user_id { get; set; }
         public string source { get; set; }

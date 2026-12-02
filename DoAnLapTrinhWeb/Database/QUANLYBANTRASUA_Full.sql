@@ -1,4 +1,4 @@
-﻿-- Full schema and data export for QUANLYBANTRASUA.
+-- Full schema and data export for QUANLYBANTRASUA.
 -- Run the entire file in SQL Server Management Studio against your target instance.
 -- An existing QUANLYBANTRASUA database is left untouched.
 USE [master];
@@ -85,7 +85,7 @@ SET QUOTED_IDENTIFIER ON
 CREATE TABLE [dbo].[Roles](
 	[role_id] [nchar](10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[role_name] [varchar](50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
-	[description] [varchar](255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+	[description] [nvarchar](255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
  CONSTRAINT [PK__Roles__760965CCB3888A89] PRIMARY KEY CLUSTERED 
 (
 	[role_id] ASC
@@ -103,10 +103,10 @@ SET ANSI_NULLS ON
 SET QUOTED_IDENTIFIER ON
 CREATE TABLE [dbo].[Shifts](
 	[shift_id] [nchar](10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
-	[shift_name] [varchar](50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+	[shift_name] [nvarchar](50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
 	[start_time] [time](7) NOT NULL,
 	[end_time] [time](7) NOT NULL,
-	[description] [varchar](255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+	[description] [nvarchar](255) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
  CONSTRAINT [PK__Shifts__7B267220C4BF6A5E] PRIMARY KEY CLUSTERED 
 (
 	[shift_id] ASC
@@ -804,12 +804,12 @@ INSERT [dbo].[Ingredients] ([ingredient_id], [name], [unit], [quantity_in_stock]
 INSERT [dbo].[Ingredients] ([ingredient_id], [name], [unit], [quantity_in_stock], [min_threshold], [status]) VALUES (N'ING003    ', N'Trân Châu Đen', N'gram', CAST(14500.000 AS Decimal(12, 3)), CAST(4000.000 AS Decimal(12, 3)), N'Active')
 INSERT [dbo].[Ingredients] ([ingredient_id], [name], [unit], [quantity_in_stock], [min_threshold], [status]) VALUES (N'ING004    ', N'Siro Đào', N'ml', CAST(2500.000 AS Decimal(12, 3)), CAST(1000.000 AS Decimal(12, 3)), N'Active')
 
-INSERT [dbo].[Roles] ([role_id], [role_name], [description]) VALUES (N'R01       ', N'Admin', N'Qu?n tr? viên h? th?ng')
-INSERT [dbo].[Roles] ([role_id], [role_name], [description]) VALUES (N'R02       ', N'Staff', N'Nhân viên pha ch?/thu ngân')
+INSERT [dbo].[Roles] ([role_id], [role_name], [description]) VALUES (N'R01       ', N'Admin', N'Quản trị viên hệ thống')
+INSERT [dbo].[Roles] ([role_id], [role_name], [description]) VALUES (N'R02       ', N'Staff', N'Nhân viên pha chế/thu ngân')
 INSERT [dbo].[Roles] ([role_id], [role_name], [description]) VALUES (N'R03       ', N'Customer', N'Khách hàng thành viên')
 
-INSERT [dbo].[Shifts] ([shift_id], [shift_name], [start_time], [end_time], [description]) VALUES (N'SH01      ', N'Ca Sáng', CAST(N'07:00:00' AS Time), CAST(N'15:00:00' AS Time), N'Ca làm vi?c bu?i sáng')
-INSERT [dbo].[Shifts] ([shift_id], [shift_name], [start_time], [end_time], [description]) VALUES (N'SH02      ', N'Ca Chi?u', CAST(N'15:00:00' AS Time), CAST(N'23:00:00' AS Time), N'Ca làm vi?c bu?i chi?u t?i')
+INSERT [dbo].[Shifts] ([shift_id], [shift_name], [start_time], [end_time], [description]) VALUES (N'SH01      ', N'Ca Sáng', CAST(N'07:00:00' AS Time), CAST(N'15:00:00' AS Time), N'Ca làm việc buổi sáng')
+INSERT [dbo].[Shifts] ([shift_id], [shift_name], [start_time], [end_time], [description]) VALUES (N'SH02      ', N'Ca Chiều', CAST(N'15:00:00' AS Time), CAST(N'23:00:00' AS Time), N'Ca làm việc buổi chiều tối')
 
 INSERT [dbo].[Suppliers] ([supplier_id], [supplier_name], [contact_name], [phone], [email], [address], [status], [created_at]) VALUES (N'SUP01     ', N'Công ty TNHH Trà Phúc Long', N'Nguyễn Văn A', N'02838222333', N'phuclong@supplier.com', N'Quận 1, TP.HCM', N'Active', CAST(N'2026-11-10T17:09:55.547' AS DateTime))
 INSERT [dbo].[Suppliers] ([supplier_id], [supplier_name], [contact_name], [phone], [email], [address], [status], [created_at]) VALUES (N'SUP02     ', N'Tập Đoàn Bột Sữa Indo B-One', N'John Smith', N'02839444555', N'bone@supplier.com', N'Bình Dương', N'Active', CAST(N'2026-11-10T17:09:55.547' AS DateTime))
@@ -1036,6 +1036,44 @@ INSERT [dbo].[Payments] ([payment_id], [order_id], [payment_method], [amount], [
 INSERT [dbo].[OrderDetailToppings] ([id], [order_detail_id], [topping_id], [price_snapshot], [quantity]) VALUES (N'TP1B9237B9', N'DTE7B820A6', N'TOP02     ', CAST(8000.00 AS Decimal(12, 2)), 1)
 INSERT [dbo].[OrderDetailToppings] ([id], [order_detail_id], [topping_id], [price_snapshot], [quantity]) VALUES (N'TPA035AEF1', N'DTE7B820A6', N'TOP03     ', CAST(12000.00 AS Decimal(12, 2)), 1)
 
+    -- Danh mục kích thước dùng chung
+    IF OBJECT_ID(N'dbo.SizeDefinitions', N'U') IS NULL
+    BEGIN
+        CREATE TABLE dbo.SizeDefinitions (
+            id int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_SizeDefinitions PRIMARY KEY,
+            symbol varchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT UQ_SizeDefinitions_Symbol UNIQUE,
+            name nvarchar(100) NOT NULL
+        );
+    END;
+
+    IF COL_LENGTH(N'dbo.ProductSizes', N'definition_id') IS NULL
+    BEGIN
+        ALTER TABLE dbo.ProductSizes ADD definition_id int NULL;
+
+        EXEC(N'
+            SELECT p.size_id, UPPER(LTRIM(RTRIM(CASE WHEN LTRIM(p.size_name) LIKE ''Size %''
+                THEN SUBSTRING(LTRIM(p.size_name), 6, 10) ELSE p.size_name END))) AS symbol
+            INTO #LegacySizes FROM dbo.ProductSizes p;
+
+            INSERT dbo.SizeDefinitions (symbol, name)
+            SELECT seed.symbol, seed.name
+            FROM (VALUES (''S'', N''Size nhỏ''), (''M'', N''Size vừa''), (''L'', N''Size lớn'')) seed(symbol, name)
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.SizeDefinitions d WHERE d.symbol = seed.symbol);
+
+            INSERT dbo.SizeDefinitions (symbol, name)
+            SELECT DISTINCT l.symbol, N''Size '' + l.symbol FROM #LegacySizes l
+            WHERE NOT EXISTS (SELECT 1 FROM dbo.SizeDefinitions d WHERE d.symbol = l.symbol);
+
+            UPDATE p SET definition_id = d.id FROM dbo.ProductSizes p
+            JOIN #LegacySizes l ON l.size_id = p.size_id JOIN dbo.SizeDefinitions d ON d.symbol = l.symbol;
+
+            ALTER TABLE dbo.ProductSizes ALTER COLUMN definition_id int NOT NULL;
+            ALTER TABLE dbo.ProductSizes ADD CONSTRAINT FK_ProductSizes_SizeDefinitions
+                FOREIGN KEY (definition_id) REFERENCES dbo.SizeDefinitions (id);
+            CREATE INDEX IX_ProductSizes_Definition ON dbo.ProductSizes (definition_id, product_id);
+        ');
+    END;
+
     COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
@@ -1046,4 +1084,241 @@ END CATCH;
 GO
 
 SET NOEXEC OFF;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Warehouses', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Warehouses (
+        id int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_Warehouses PRIMARY KEY,
+        name nvarchar(150) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT UQ_Warehouses_Name UNIQUE
+    );
+
+    INSERT dbo.Warehouses (name) VALUES
+        (N'Kho Chính - Trụ sở Quận 1'),
+        (N'Kho Topping & Bột Nguyên Liệu'),
+        (N'Kho Lạnh (Sữa tươi & Cream)'),
+        (N'Kho Bao Bì & Muỗng Ly');
+END;
+
+IF COL_LENGTH(N'dbo.PurchaseOrders', N'warehouse_id') IS NULL
+    ALTER TABLE dbo.PurchaseOrders ADD warehouse_id int NULL;
+
+IF OBJECT_ID(N'dbo.FK_PurchaseOrders_Warehouses', N'F') IS NULL
+    ALTER TABLE dbo.PurchaseOrders ADD CONSTRAINT FK_PurchaseOrders_Warehouses
+        FOREIGN KEY (warehouse_id) REFERENCES dbo.Warehouses (id);
+
+COMMIT TRANSACTION;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Toppings', N'ingredient_id') IS NULL
+BEGIN
+    ALTER TABLE dbo.Toppings ADD ingredient_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NULL, ingredient_quantity decimal(12, 3) NULL;
+END;
+
+IF OBJECT_ID(N'dbo.FK_Toppings_Ingredients', N'F') IS NULL
+BEGIN
+    ALTER TABLE dbo.Toppings ADD CONSTRAINT FK_Toppings_Ingredients FOREIGN KEY (ingredient_id) REFERENCES dbo.Ingredients (ingredient_id);
+    EXEC(N'ALTER TABLE dbo.Toppings ADD CONSTRAINT CK_Toppings_IngredientQuantity
+        CHECK ((ingredient_id IS NULL AND ingredient_quantity IS NULL) OR
+               (ingredient_id IS NOT NULL AND ingredient_quantity IS NOT NULL AND ingredient_quantity > 0));');
+END;
+
+IF COL_LENGTH(N'dbo.OrderDetailToppings', N'ingredient_id') IS NULL
+BEGIN
+    ALTER TABLE dbo.OrderDetailToppings ADD ingredient_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NULL, ingredient_quantity decimal(12, 3) NULL;
+END;
+
+IF OBJECT_ID(N'dbo.FK_OrderDetailToppings_Ingredients', N'F') IS NULL
+BEGIN
+    ALTER TABLE dbo.OrderDetailToppings ADD CONSTRAINT FK_OrderDetailToppings_Ingredients FOREIGN KEY (ingredient_id) REFERENCES dbo.Ingredients (ingredient_id);
+    EXEC(N'ALTER TABLE dbo.OrderDetailToppings ADD CONSTRAINT CK_OrderDetailToppings_IngredientQuantity
+        CHECK ((ingredient_id IS NULL AND ingredient_quantity IS NULL) OR
+               (ingredient_id IS NOT NULL AND ingredient_quantity IS NOT NULL AND ingredient_quantity > 0));');
+END;
+
+COMMIT TRANSACTION;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.Warehouses', N'U') IS NULL
+BEGIN
+    EXEC(N'CREATE TABLE dbo.Warehouses (
+        id int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_Warehouses PRIMARY KEY,
+        name nvarchar(150) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT UQ_Warehouses_Name UNIQUE
+    )');
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.Warehouses WHERE name = N'Kho Chính - Trụ sở Quận 1')
+    INSERT dbo.Warehouses (name) VALUES (N'Kho Chính - Trụ sở Quận 1');
+
+DECLARE @MainWarehouseId int =
+    (SELECT TOP (1) id FROM dbo.Warehouses WHERE name = N'Kho Chính - Trụ sở Quận 1' ORDER BY id);
+
+IF COL_LENGTH(N'dbo.PurchaseOrders', N'warehouse_id') IS NULL
+    EXEC(N'ALTER TABLE dbo.PurchaseOrders ADD warehouse_id int NULL');
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_PurchaseOrders_Warehouses')
+    EXEC(N'ALTER TABLE dbo.PurchaseOrders ADD CONSTRAINT FK_PurchaseOrders_Warehouses
+        FOREIGN KEY (warehouse_id) REFERENCES dbo.Warehouses (id)');
+
+EXEC sys.sp_executesql
+    N'UPDATE dbo.PurchaseOrders SET warehouse_id = @warehouseId WHERE warehouse_id IS NULL AND status = ''Pending''',
+    N'@warehouseId int', @MainWarehouseId;
+
+IF COL_LENGTH(N'dbo.Orders', N'warehouse_id') IS NULL
+BEGIN
+    DECLARE @AddOrderWarehouseSql nvarchar(max) =
+        N'ALTER TABLE dbo.Orders ADD warehouse_id int NOT NULL CONSTRAINT DF_Orders_WarehouseId DEFAULT (' +
+        CONVERT(nvarchar(12), @MainWarehouseId) + N') WITH VALUES';
+    EXEC(@AddOrderWarehouseSql);
+END
+ELSE
+BEGIN
+    EXEC sys.sp_executesql
+        N'UPDATE dbo.Orders SET warehouse_id = @warehouseId WHERE warehouse_id IS NULL',
+        N'@warehouseId int', @MainWarehouseId;
+    IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.Orders') AND name = N'warehouse_id' AND is_nullable = 1)
+        EXEC(N'ALTER TABLE dbo.Orders ALTER COLUMN warehouse_id int NOT NULL');
+
+    IF NOT EXISTS (
+        SELECT 1 FROM sys.default_constraints dc
+        INNER JOIN sys.columns c ON c.object_id = dc.parent_object_id AND c.column_id = dc.parent_column_id
+        WHERE dc.parent_object_id = OBJECT_ID(N'dbo.Orders') AND c.name = N'warehouse_id')
+    BEGIN
+        DECLARE @AddOrderWarehouseDefaultSql nvarchar(max) =
+            N'ALTER TABLE dbo.Orders ADD CONSTRAINT DF_Orders_WarehouseId DEFAULT (' +
+            CONVERT(nvarchar(12), @MainWarehouseId) + N') FOR warehouse_id';
+        EXEC(@AddOrderWarehouseDefaultSql);
+    END;
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_Orders_Warehouses')
+    EXEC(N'ALTER TABLE dbo.Orders ADD CONSTRAINT FK_Orders_Warehouses
+        FOREIGN KEY (warehouse_id) REFERENCES dbo.Warehouses (id)');
+
+IF OBJECT_ID(N'dbo.WarehouseIngredientStocks', N'U') IS NULL
+BEGIN
+    EXEC(N'CREATE TABLE dbo.WarehouseIngredientStocks (
+        warehouse_id int NOT NULL,
+        ingredient_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        quantity_in_stock decimal(12, 3) NOT NULL CONSTRAINT DF_WarehouseIngredientStocks_Quantity DEFAULT (0),
+        CONSTRAINT PK_WarehouseIngredientStocks PRIMARY KEY (warehouse_id, ingredient_id),
+        CONSTRAINT CK_WarehouseIngredientStocks_Quantity CHECK (quantity_in_stock >= 0),
+        CONSTRAINT FK_WarehouseIngredientStocks_Warehouses FOREIGN KEY (warehouse_id) REFERENCES dbo.Warehouses (id),
+        CONSTRAINT FK_WarehouseIngredientStocks_Ingredients FOREIGN KEY (ingredient_id) REFERENCES dbo.Ingredients (ingredient_id)
+    )');
+
+    EXEC sys.sp_executesql
+        N'INSERT dbo.WarehouseIngredientStocks (warehouse_id, ingredient_id, quantity_in_stock)
+          SELECT @warehouseId, ingredient_id, quantity_in_stock FROM dbo.Ingredients WHERE quantity_in_stock > 0',
+        N'@warehouseId int', @MainWarehouseId;
+END;
+
+IF COL_LENGTH(N'dbo.InventoryTransactions', N'warehouse_id') IS NULL
+    EXEC(N'ALTER TABLE dbo.InventoryTransactions ADD warehouse_id int NULL');
+
+EXEC sys.sp_executesql
+    N'UPDATE tx SET warehouse_id = COALESCE(po.warehouse_id, @warehouseId)
+      FROM dbo.InventoryTransactions tx
+      LEFT JOIN dbo.PurchaseOrderDetails detail ON detail.po_detail_id = tx.po_detail_id
+      LEFT JOIN dbo.PurchaseOrders po ON po.po_id = detail.po_id
+      WHERE tx.warehouse_id IS NULL',
+    N'@warehouseId int', @MainWarehouseId;
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_InventoryTransactions_Warehouses')
+    EXEC(N'ALTER TABLE dbo.InventoryTransactions ADD CONSTRAINT FK_InventoryTransactions_Warehouses
+        FOREIGN KEY (warehouse_id) REFERENCES dbo.Warehouses (id)');
+
+IF EXISTS (SELECT 1 FROM sys.columns WHERE object_id = OBJECT_ID(N'dbo.InventoryTransactions') AND name = N'warehouse_id' AND is_nullable = 1)
+    EXEC(N'ALTER TABLE dbo.InventoryTransactions ALTER COLUMN warehouse_id int NOT NULL');
+
+COMMIT TRANSACTION;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Ingredients', N'issue_warehouse_id') IS NULL
+    EXEC(N'ALTER TABLE dbo.Ingredients ADD issue_warehouse_id int NULL');
+
+IF OBJECT_ID(N'dbo.FK_Ingredients_IssueWarehouse', N'F') IS NULL
+    EXEC(N'ALTER TABLE dbo.Ingredients ADD CONSTRAINT FK_Ingredients_IssueWarehouse
+        FOREIGN KEY (issue_warehouse_id) REFERENCES dbo.Warehouses(id)');
+
+IF COL_LENGTH(N'dbo.Orders', N'stock_consumed_at') IS NULL
+BEGIN
+    EXEC(N'ALTER TABLE dbo.Orders ADD stock_consumed_at datetime NULL');
+
+    EXEC(N'UPDATE o SET stock_consumed_at = used.last_issue
+        FROM dbo.Orders o
+        JOIN (
+            SELECT d.order_id, MAX(i.created_at) AS last_issue
+            FROM dbo.InventoryTransactions i
+            JOIN dbo.OrderDetails d ON d.order_detail_id = i.order_detail_id
+            WHERE i.type = ''OUT''
+            GROUP BY d.order_id
+        ) used ON used.order_id = o.order_id');
+END;
+
+COMMIT TRANSACTION;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Ingredients', N'is_order_bag') IS NULL
+    EXEC(N'ALTER TABLE dbo.Ingredients ADD is_order_bag bit NOT NULL
+        CONSTRAINT DF_Ingredients_IsOrderBag DEFAULT (0) WITH VALUES');
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.Ingredients') AND name = N'UX_Ingredients_OrderBag')
+    EXEC(N'CREATE UNIQUE INDEX UX_Ingredients_OrderBag ON dbo.Ingredients(is_order_bag) WHERE is_order_bag = 1');
+
+IF OBJECT_ID(N'dbo.CK_Ingredients_ActiveOrderBag', N'C') IS NULL
+    EXEC(N'ALTER TABLE dbo.Ingredients ADD CONSTRAINT CK_Ingredients_ActiveOrderBag
+        CHECK (is_order_bag = 0 OR status = ''Active'')');
+
+IF COL_LENGTH(N'dbo.Orders', N'bag_ingredient_id') IS NULL
+    EXEC(N'ALTER TABLE dbo.Orders ADD bag_ingredient_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NULL');
+
+IF OBJECT_ID(N'dbo.FK_Orders_BagIngredient', N'F') IS NULL
+    EXEC(N'ALTER TABLE dbo.Orders ADD CONSTRAINT FK_Orders_BagIngredient
+        FOREIGN KEY (bag_ingredient_id) REFERENCES dbo.Ingredients(ingredient_id)');
+
+COMMIT TRANSACTION;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.OrderStockReservations', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.OrderStockReservations (
+        transaction_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL CONSTRAINT PK_OrderStockReservations PRIMARY KEY,
+        order_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        order_detail_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        warehouse_id int NOT NULL,
+        ingredient_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        quantity decimal(12, 3) NOT NULL CONSTRAINT CK_OrderStockReservations_Quantity CHECK (quantity > 0),
+        reason nvarchar(255) NOT NULL,
+        expires_at_utc datetime2(0) NULL,
+        CONSTRAINT FK_OrderStockReservations_Order FOREIGN KEY (order_id) REFERENCES dbo.Orders(order_id),
+        CONSTRAINT FK_OrderStockReservations_OrderDetail FOREIGN KEY (order_detail_id) REFERENCES dbo.OrderDetails(order_detail_id),
+        CONSTRAINT FK_OrderStockReservations_WarehouseStock FOREIGN KEY (warehouse_id, ingredient_id)
+            REFERENCES dbo.WarehouseIngredientStocks(warehouse_id, ingredient_id)
+    );
+
+    CREATE INDEX IX_OrderStockReservations_Order ON dbo.OrderStockReservations(order_id);
+    CREATE INDEX IX_OrderStockReservations_Stock ON dbo.OrderStockReservations(warehouse_id, ingredient_id, expires_at_utc)
+        INCLUDE (order_id, quantity);
+END;
+
+COMMIT TRANSACTION;
 GO

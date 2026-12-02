@@ -1,8 +1,11 @@
 @model IEnumerable<DoAnLapTrinhWeb.Models.Customer>
+@using DoAnLapTrinhWeb.Services
 
 @{
     ViewData["Title"] = "Quản lý Khách hàng";
     string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
+    bool canLock = userRole == "R01";
+    var pendingInvitationIds = ViewBag.PendingInvitationIds as HashSet<string>;
     if (userRole == "R01" || userRole.Equals("Admin", StringComparison.OrdinalIgnoreCase))
     {
         Layout = "~/Views/Shared/_AdminLayout.cshtml";
@@ -125,6 +128,9 @@
                     <option value="">Trạng thái: Tất cả</option>
                     <option value="Hoạt động">Hoạt động</option>
                     <option value="Đã khóa">Đã khóa</option>
+                    <option value="Chưa có tài khoản">Chưa có tài khoản</option>
+                    <option value="Chờ đặt mật khẩu">Chờ đặt mật khẩu</option>
+                    <option value="Ngừng hoạt động">Ngừng hoạt động</option>
                 </select>
             </div>
             <div class="col-12 col-md-2 d-flex align-items-center justify-content-end gap-2">
@@ -155,13 +161,17 @@
                 var orders = item.Orders?.ToList() ?? new List<DoAnLapTrinhWeb.Models.Order>();
                 decimal totalSpent = orders.Where(o => o.status == "Completed").Sum(o => (decimal?)o.total_amount) ?? 0;
                 string rank = (item.loyalty_point >= 1000 || totalSpent >= 10000000) ? "VIP" : ((item.loyalty_point >= 500 || totalSpent >= 5000000) ? "Gold" : "Standard");
-                string status = (item.User != null && item.User.status == "Locked") ? "Đã khóa" : "Hoạt động";
+                var accountStatus = item.User?.status?.Trim();
+                bool locked = accountStatus == "Locked";
+                bool invitationPending = pendingInvitationIds?.Contains(item.customer_id.Trim()) == true;
+                string status = locked ? "Đã khóa" : invitationPending ? "Chờ đặt mật khẩu" : accountStatus == "Active" ? "Hoạt động"
+                    : item.User == null ? "Chưa có tài khoản" : "Ngừng hoạt động";
 
                 // Lấy 2 chữ cái đầu làm avatar
                 string initials = "KH";
                 if (!string.IsNullOrWhiteSpace(item.full_name))
                 {
-                    var parts = item.full_name.Trim().Split(' ');
+                    var parts = item.full_name.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                     initials = parts.Length > 1 ? (parts[parts.Length - 2][0].ToString() + parts[parts.Length - 1][0].ToString()).ToUpper() : parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpper();
                 }
 
@@ -179,11 +189,23 @@
                                 <div>
                                     <div class="d-flex align-items-center gap-1.5">
                                         <h6 class="fw-bold text-dark mb-0 card-title-name">@item.full_name</h6>
-                                        <i class="fa-solid fa-circle-check text-primary ms-1" style="font-size: 0.85rem;" title="Đã xác thực"></i>
+                                        @if (item.User != null)
+                                        {
+                                            <i class="fa-solid fa-circle-check text-primary ms-1" style="font-size: 0.85rem;" title="Đã liên kết tài khoản"></i>
+                                        }
                                     </div>
                                     <span class="text-muted small">#@item.customer_id.Trim() • Tham gia @item.created_at.ToString("yyyy")</span>
                                 </div>
                             </div>
+                            @if (canLock && item.User?.role_id?.Trim() == "R03" && (locked || accountStatus == "Active"))
+                            {
+                                <button type="button" class="btn btn-sm @(locked ? "btn-outline-success" : "btn-outline-danger")"
+                                        data-customer-lock-url="@Url.Action("ToggleLock", "Customer")"
+                                        data-customer-id="@item.customer_id.Trim()" data-lock-customer="@(locked ? "false" : "true")">
+                                    <i class="fa-solid @(locked ? "fa-lock-open" : "fa-lock")" aria-hidden="true"></i>
+                                    @(locked ? "Mở khóa" : "Khóa")
+                                </button>
+                            }
                         </div>
 
                         <div class="card-body-content">
@@ -192,9 +214,13 @@
                                 {
                                     <span class="badge-pill-saas badge-locked"><i class="fa-solid fa-lock" style="font-size: 8px;"></i> Đã khóa</span>
                                 }
-                                else
+                                else if (status == "Hoạt động")
                                 {
                                     <span class="badge-pill-saas badge-active"><i class="fa-solid fa-circle" style="font-size: 6px;"></i> Hoạt động</span>
+                                }
+                                else
+                                {
+                                    <span class="badge-pill-saas bg-light text-muted border">@status</span>
                                 }
                                 <span class="badge-pill-saas @(rank == "VIP" ? "badge-vip" : (rank == "Gold" ? "badge-gold" : "bg-light text-muted border"))">
                                     <i class="fa-solid fa-trophy"></i> @rank Tier
@@ -220,7 +246,7 @@
 
                         <div class="d-flex gap-2 pt-2 border-top border-secondary border-opacity-10 card-hide-compact">
                             <button class="btn btn-sm btn-glass-secondary rounded-3 w-50 fw-semibold"
-                                    onclick="openDrawer('@item.full_name', '@item.customer_id.Trim()', '@(item.phone ?? "")', '@rank Tier', '@totalSpent.ToString("N0") đ')">
+                                    data-display-rank="@rank Tier" data-display-spent="@totalSpent.ToString("N0") đ" onclick="openDrawer(this)">
                                 Xem nhanh
                             </button>
                             <a href="@Url.Action("Details", "Customer", new { id = item.customer_id.Trim() })"
@@ -290,21 +316,25 @@
                 <form id="addForm" onsubmit="event.preventDefault(); handleAddCustomer();">
                     <div class="mb-3">
                         <label class="form-label text-muted small fw-semibold">Họ và Tên *</label>
-                        <input type="text" id="addName" class="form-control form-saas" placeholder="Nguyễn Văn A" required>
+                        <input type="text" id="addName" class="form-control form-saas" placeholder="Nguyễn Văn A" maxlength="100" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label text-muted small fw-semibold">Số điện thoại *</label>
-                        <input type="tel" id="addPhone" class="form-control form-saas" placeholder="090xxxxxxx" required>
+                        <input type="tel" id="addPhone" class="form-control form-saas" placeholder="090xxxxxxx" inputmode="numeric"
+                               maxlength="@CustomerPhone.Length" pattern="@CustomerPhone.Pattern" title="@CustomerPhone.FormatError" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label text-muted small fw-semibold">Email</label>
-                        <input type="email" id="addEmail" class="form-control form-saas" placeholder="khachhang@gmail.com">
+                        <label for="addEmail" class="form-label text-muted small fw-semibold">Email đăng nhập *</label>
+                        <input type="email" id="addEmail" class="form-control form-saas" placeholder="khachhang@gmail.com"
+                               maxlength="@AccountEmailAddress.MaxLength" pattern="@AccountEmailAddress.Pattern"
+                               title="@AccountEmailAddress.FormatError" required>
+                        <div class="form-text">Khách sẽ nhận tên đăng nhập và liên kết tự đặt mật khẩu qua email này.</div>
                     </div>
 
     
                     <div class="mb-3">
                         <label class="form-label text-muted small fw-semibold">Ngày sinh (Ưu đãi sinh nhật)</label>
-                        <input type="date" id="addBirthday" class="form-control form-saas">
+                        <input type="date" id="addBirthday" class="form-control form-saas" max="@DateTime.Today.ToString("yyyy-MM-dd")">
                     </div>
 
                     <div class="mb-3">
@@ -325,6 +355,8 @@
     </div>
 </div>
 
+<div id="customerActionToken" hidden>@Html.AntiForgeryToken()</div>
+<script src="~/Scripts/CustomerAccountActions.js"></script>
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
 <script>
@@ -396,13 +428,14 @@
         filterData();
     }
 
-    function openDrawer(name, id, phone, rank, spent) {
-        document.getElementById('drName').innerText = name;
-        document.getElementById('drId').innerText = '#' + id;
-        document.getElementById('drPhone').innerText = phone || 'Chưa có SĐT';
-        document.getElementById('drRank').innerText = rank;
-        document.getElementById('drSpent').innerText = spent;
-        document.getElementById('drLinkDetails').href = '@Url.Action("Details", "Customer")/' + encodeURIComponent(id);
+    function openDrawer(button) {
+        const customer = button.closest('.customer-card-wrapper').dataset;
+        document.getElementById('drName').innerText = customer.name;
+        document.getElementById('drId').innerText = '#' + customer.id;
+        document.getElementById('drPhone').innerText = customer.phone || 'Chưa có SĐT';
+        document.getElementById('drRank').innerText = button.dataset.displayRank;
+        document.getElementById('drSpent').innerText = button.dataset.displaySpent;
+        document.getElementById('drLinkDetails').href = '@Url.Action("Details", "Customer")/' + encodeURIComponent(customer.id);
 
         const drawer = new bootstrap.Offcanvas(document.getElementById('quickDrawer'));
         drawer.show();
@@ -412,29 +445,30 @@
     const name = document.getElementById('addName').value.trim();
     const phone = document.getElementById('addPhone').value.trim();
     const email = document.getElementById('addEmail').value.trim();
-    const birthday = document.getElementById('addBirthday').value; // <--- LẤY GIÁ TRỊ NGÀY SINH
+    const birthday = document.getElementById('addBirthday').value;
     const rank = document.getElementById('addRank').value;
 
     $.ajax({
         url: '@Url.Action("AddCustomer", "Customer")',
         type: 'POST',
         data: {
+            __RequestVerificationToken: $('#customerActionToken input').val(),
             name: name,
             phone: phone,
             email: email,
-            birthday: birthday, // <--- TRUYỀN THÊM VÀO AJAX
+            birthday: birthday,
             rank: rank
         },
-        success: function (res) {
+        success: async function (res) {
             if (res.success) {
-                alert(res.message);
+                await AppDialog.show(res.message, res.emailSent === false ? 'info' : 'success');
                 location.reload();
             } else {
-                alert(res.message);
+                AppDialog.show(res.message);
             }
         },
         error: function () {
-            alert("Lỗi kết nối máy chủ!");
+            AppDialog.show("Lỗi kết nối máy chủ!");
         }
     });
 }

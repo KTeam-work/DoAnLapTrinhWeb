@@ -283,7 +283,7 @@
         var item = reviewData.find(function (x) { return x.Id === id; });
         if (!item) return;
 
-        if (!confirm("Bạn có chắc chắn muốn xóa đánh giá của " + item.Customer + " không?")) return;
+        if (!await AppDialog.confirm("Bạn có chắc chắn muốn xóa đánh giá của " + item.Customer + " không?")) return;
 
         var formData = new URLSearchParams();
         formData.append("id", id);
@@ -295,13 +295,13 @@
                 body: formData.toString()
             });
             let result = await res.json();
-            alert(result.message);
+            await AppDialog.show(result.message, result.success ? 'success' : 'error');
             if (result.success) {
                 window.location.reload();
             }
         } catch (err) {
             console.error(err);
-            alert("Lỗi kết nối máy chủ.");
+            AppDialog.show("Lỗi kết nối máy chủ.");
         }
     }
 

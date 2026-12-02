@@ -265,7 +265,6 @@
                                             </ul>
                                         </div>
                                     </div>
-                                    <div class="order-action-error text-danger small mt-2" role="alert" hidden></div>
                                 </td>
                             </tr>
                         }
@@ -309,23 +308,20 @@
 
         const cell = button.closest("td[data-update-url]");
         const orderCode = cell.closest("tr").querySelector(".product-code").textContent;
-        const rowError = cell.querySelector(".order-action-error");
         const buttons = cell.querySelectorAll("button[data-next-status]");
         const changes = { newStatus: button.dataset.nextStatus };
-        rowError.hidden = true;
 
         if (button.dataset.verifyBank === "true") {
             const reference = prompt("Đối chiếu số tiền và nội dung chuyển khoản, sau đó nhập mã giao dịch ngân hàng.");
             if (reference === null) return;
             changes.bankReference = reference.trim();
             if (!/^[A-Za-z0-9_.-]{5,70}$/.test(changes.bankReference)) {
-                rowError.textContent = "Mã giao dịch cần có 5–70 ký tự gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.";
-                rowError.hidden = false;
+                AppDialog.show("Mã giao dịch cần có 5–70 ký tự gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.");
                 return;
             }
         }
 
-        if (!confirm("Xác nhận “" + button.textContent.trim() + "” cho đơn " + orderCode + "?")) return;
+        if (!await AppDialog.confirm("Xác nhận “" + button.textContent.trim() + "” cho đơn " + orderCode + "?")) return;
 
         buttons.forEach(action => { action.disabled = true; });
         try {
@@ -345,10 +341,10 @@
             if (!response.ok || !result || !result.success) {
                 throw new Error(result?.message || "Không thể cập nhật đơn hàng. Vui lòng thử lại.");
             }
+            await AppDialog.show(result.message || "Đã cập nhật đơn hàng " + orderCode + ".", "success");
             location.reload();
         } catch (error) {
-            rowError.textContent = error instanceof TypeError ? "Không thể kết nối máy chủ. Vui lòng thử lại." : error.message;
-            rowError.hidden = false;
+            await AppDialog.show(error instanceof TypeError ? "Không thể kết nối máy chủ. Vui lòng thử lại." : error.message);
             buttons.forEach(action => { action.disabled = false; });
         }
     });

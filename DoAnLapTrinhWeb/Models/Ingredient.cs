@@ -23,6 +23,8 @@ namespace DoAnLapTrinhWeb.Models
         }
     
         public string ingredient_id { get; set; }
+        public int? issue_warehouse_id { get; set; }
+        public bool is_order_bag { get; set; }
         public string name { get; set; }
         public string unit { get; set; }
         public decimal quantity_in_stock { get; set; }

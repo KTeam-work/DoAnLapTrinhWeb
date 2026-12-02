@@ -1,3 +1,4 @@
+@using DoAnLapTrinhWeb.Services
 @{
     ViewBag.Title = "Đăng ký";
     Layout = "~/Views/Shared/_Layout.cshtml";
@@ -42,7 +43,8 @@
 
     .tv1-form input[type="text"],
     .tv1-form input[type="password"],
-    .tv1-form input[type="email"] {
+    .tv1-form input[type="email"],
+    .tv1-form input[type="date"] {
         width: 100%;
         padding: 10px 14px;
         font-size: 14.5px;
@@ -151,10 +153,15 @@
             @Html.TextBox("Username", "", new { placeholder = "username" })
 
             <label>Địa chỉ Email</label>
-            @Html.TextBox("Email", "", new { type = "email", placeholder = "ban@email.com" })
+            @Html.TextBox("Email", "", new { type = "email", placeholder = "ban@email.com", required = "required",
+                maxlength = AccountEmailAddress.MaxLength, pattern = AccountEmailAddress.Pattern, title = AccountEmailAddress.FormatError })
 
-            <label>Số điện thoại</label>
-            @Html.TextBox("Phone", "", new { placeholder = "09xxxxxxxx" })
+            <label for="Phone">Số điện thoại</label>
+            @Html.TextBox("Phone", "", new { type = "tel", inputmode = "numeric", maxlength = CustomerPhone.Length, pattern = CustomerPhone.Pattern, title = CustomerPhone.FormatError, placeholder = "09xxxxxxxx" })
+
+            <label for="Birthday">Ngày sinh (không bắt buộc)</label>
+            @Html.TextBox("Birthday", "", new { type = "date", max = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), autocomplete = "bday", aria_describedby = "birthdayHint" })
+            <small class="d-block text-muted mb-2" id="birthdayHint">Thêm ngày sinh để LumiTea có thể gửi ưu đãi vào dịp sinh nhật của bạn.</small>
 
             <label>Mật khẩu</label>
             @Html.Password("Password", "", new { placeholder = "••••••••" })

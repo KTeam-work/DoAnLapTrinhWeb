@@ -22,6 +22,8 @@ namespace DoAnLapTrinhWeb.Models
         }
     
         public string topping_id { get; set; }
+        public string ingredient_id { get; set; }
+        public decimal? ingredient_quantity { get; set; }
         public string name { get; set; }
         public decimal price { get; set; }
         public string status { get; set; }
