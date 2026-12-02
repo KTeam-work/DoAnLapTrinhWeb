@@ -874,6 +874,7 @@
 
     let selectedDetailImage = "";
     let originalDetailImage = @Html.Raw(Json.Encode(currentImage));
+    const originalDetailImageUrl = @Html.Raw(Json.Encode(string.IsNullOrWhiteSpace(Model.image_url) ? "" : Url.Content(Model.image_url)));
 
     // Mở / đóng danh sách ảnh
     function toggleImageGallery() {
@@ -940,7 +941,7 @@
 
         if (originalDetailImage) {
 
-            preview.src = productAssetsUrl + encodeURIComponent(originalDetailImage);
+            preview.src = originalDetailImageUrl;
             preview.style.display = "block";
 
             if (placeholder) {
@@ -1126,7 +1127,6 @@
         if (priceL !== "") formData.append("priceL", priceL);
 
         // Giữ nguyên ảnh hiện tại khi chỉ sửa thông tin
-        formData.append("image_url", originalDetailImage);
         formData.append("remove_image", "false");
 
         try {

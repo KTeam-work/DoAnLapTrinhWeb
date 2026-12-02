@@ -616,7 +616,8 @@
                                     <button type="button" class="btn btn-outline-success btn-sm" onclick="toggleProductImageGallery()">
                                         <i class="bi bi-images me-1"></i> Chọn ảnh từ thư mục
                                     </button>
-                                    <div class="small text-muted mt-1">Chọn ảnh có sẵn trong thư mục Assets.</div>
+                                    <label class="form-label small mt-2 mb-1" for="newProductImageFile">Hoặc tải ảnh lên</label>
+                                    <input class="form-control form-control-sm" id="newProductImageFile" type="file" accept="image/jpeg,image/png" />
                                     <button type="button" class="btn btn-link btn-sm text-danger p-0 mt-1" onclick="clearProductImage()">Bỏ chọn ảnh</button>
                                 </div>
                             </div>
@@ -634,7 +635,8 @@
                                         @foreach (var image in productImages)
                                         {
                                             <div class="col-4 col-md-3">
-                                                <button type="button" class="border rounded p-1 w-100 bg-white product-image-option" onclick="selectProductImage('@Url.Content("~/Assets/" + image)')">
+                                                <button type="button" class="border rounded p-1 w-100 bg-white product-image-option"
+                                                        data-image="@image" data-url="@Url.Content("~/Assets/" + image)" onclick="selectProductImage(this)">
                                                     <img src="@Url.Content("~/Assets/" + image)" alt="@image" style="width:100%;height:80px;object-fit:cover;border-radius:6px;" />
                                                     <div style="font-size:10px;" class="text-truncate mt-1 text-dark">@image</div>
                                                 </button>
@@ -760,18 +762,22 @@
         gallery.style.display = (gallery.style.display === "none") ? "block" : "none";
     }
 
-    function selectProductImage(imagePath) {
-        document.getElementById("newProductImage").value = imagePath;
+    function selectProductImage(button) {
+        clearProductImage();
+        document.getElementById("newProductImage").value = button.dataset.image;
         var preview = document.getElementById("productImagePreview");
         var fallback = document.getElementById("productImageFallback");
 
-        preview.src = imagePath;
+        preview.src = button.dataset.url;
         preview.style.display = "block";
         fallback.style.display = "none";
         document.getElementById("productImageGallery").style.display = "none";
     }
 
     function clearProductImage() {
+        if (productImagePreviewUrl) URL.revokeObjectURL(productImagePreviewUrl);
+        productImagePreviewUrl = null;
+        productImageInput.value = "";
         document.getElementById("newProductImage").value = "";
         var preview = document.getElementById("productImagePreview");
         preview.src = "";
@@ -859,19 +865,23 @@
     }
 
     // 6. Thêm sản phẩm mới (Gọi API Create)
-    const productImageInput = document.getElementById('newProductImage');
-    const productImagePreview = document.getElementById('newProductImagePreview');
-    const defaultProductImage = productImagePreview.src;
+    const productImageInput = document.getElementById('newProductImageFile');
+    const productImagePreview = document.getElementById('productImagePreview');
     let productImagePreviewUrl;
     productImageInput.addEventListener('change', function () {
-        if (productImagePreviewUrl) URL.revokeObjectURL(productImagePreviewUrl);
         const file = productImageInput.files[0];
-        if (file && file.size > 3 * 1024 * 1024) {
+        if (!file) return;
+        if (file.size > 3 * 1024 * 1024) {
             alert('Ảnh sản phẩm tối đa 3 MB.');
-            productImageInput.value = '';
+            clearProductImage();
+            return;
         }
-        productImagePreviewUrl = productImageInput.files.length ? URL.createObjectURL(productImageInput.files[0]) : null;
-        productImagePreview.src = productImagePreviewUrl || defaultProductImage;
+        if (productImagePreviewUrl) URL.revokeObjectURL(productImagePreviewUrl);
+        document.getElementById('newProductImage').value = '';
+        productImagePreviewUrl = URL.createObjectURL(file);
+        productImagePreview.src = productImagePreviewUrl;
+        productImagePreview.style.display = 'block';
+        document.getElementById('productImageFallback').style.display = 'none';
     });
 
     async function saveProductDemo() {

@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using System.Data.Entity;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -124,13 +125,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 imageName = imageName.Substring(
                     "/Assets/".Length);
             }
-            else
-            {
-                errorMessage = "Đường dẫn ảnh không hợp lệ.";
-                return false;
-            }
-
-            if (Path.GetFileName(imageName) != imageName)
+            if (Path.GetFileName(imageName) != imageName || imageName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
                 errorMessage = "Tên ảnh không hợp lệ.";
                 return false;
@@ -294,7 +289,8 @@ namespace DoAnLapTrinhWeb.Controllers
         // =========================================================
         [HttpPost]
         public ActionResult Create(string product_id, string name, string category_name, string description, string status,
-            decimal? priceS, decimal? priceM, decimal? priceL, string toppings, HttpPostedFileBase imageFile = null)
+            decimal? priceS, decimal? priceM, decimal? priceL, string toppings, HttpPostedFileBase imageFile = null,
+            string image_url = null)
         {
             string uploadedPath = null;
             bool saved = false;
@@ -332,42 +328,10 @@ namespace DoAnLapTrinhWeb.Controllers
                 if (!ModelState.IsValid || prices.Any(p => p.HasValue && !OrderRules.ValidPrice(p.Value)))
                     return Json(new { success = false, message = "Giá size phải không âm và có tối đa hai chữ số thập phân." });
 
-                if (!TryGetAssetImagePath(
-                    image_url,
-                    out savedImagePath,
-                    out string imageError))
-                {
-                    return Json(new
-                    {
-                        success = false,
-                        message = imageError
-                    });
-                }
-
-                // LẤY DANH MỤC
-                if (string.IsNullOrWhiteSpace(category_name))
-                {
-                    return Json(new
-                    {
-                        success = false,
-                        message = "Vui lòng chọn loại sản phẩm."
-                    });
-                }
-
-                string categoryName = category_name.Trim();
-
-                var cat = db.Categories.FirstOrDefault(c =>
-                    c.category_name.Trim().ToLower() ==
-                    categoryName.ToLower());
-
-                if (cat == null)
-                {
-                    return Json(new
-                    {
-                        success = false,
-                        message = "Không tìm thấy loại sản phẩm."
-                    });
-                }
+                var hasUpload = imageFile != null && (imageFile.ContentLength > 0 || !string.IsNullOrEmpty(imageFile.FileName));
+                string savedImagePath = null;
+                if (!hasUpload && !TryGetAssetImagePath(image_url, out savedImagePath, out var imageError))
+                    return Json(new { success = false, message = imageError });
 
                 // KIỂM TRA TRẠNG THÁI
                 string productStatus =
@@ -390,22 +354,6 @@ namespace DoAnLapTrinhWeb.Controllers
                 if (productStatus == "Available" && !prices.Any(p => p.HasValue))
                     return Json(new { success = false, message = "Sản phẩm đang bán cần ít nhất một size có giá." });
 
-                // LẤY GIÁ NHỎ NHẤT LÀM GIÁ CƠ BẢN
-                var enteredPrices = new List<decimal>();
-
-                if (priceS.HasValue)
-                    enteredPrices.Add(priceS.Value);
-
-                if (priceM.HasValue)
-                    enteredPrices.Add(priceM.Value);
-
-                if (priceL.HasValue)
-                    enteredPrices.Add(priceL.Value);
-
-                decimal basePrice = enteredPrices.Any()
-                    ? enteredPrices.Min()
-                    : 0m;
-
                 // TẠO SẢN PHẨM
                 Product newProd = new Product
                 {
@@ -414,7 +362,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     category_id = cat.category_id,
                     description = description ?? "",
                     status = productStatus,
-                    image_url = DefaultProductImage
+                    image_url = savedImagePath ?? DefaultProductImage
                 };
 
                 db.Products.Add(newProd);
@@ -512,7 +460,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     }
                 }
 
-                if (imageFile != null && (imageFile.ContentLength > 0 || !string.IsNullOrEmpty(imageFile.FileName)))
+                if (hasUpload)
                 {
                     var imageUrl = "~/Assets/Products/" + Guid.NewGuid().ToString("N") + ".jpg";
                     var fullPath = Server.MapPath(imageUrl);
@@ -744,9 +692,11 @@ namespace DoAnLapTrinhWeb.Controllers
                 if (!ModelState.IsValid || new[] { priceS, priceM, priceL }.Any(p => p.HasValue && !OrderRules.ValidPrice(p.Value)))
                     return Json(new { success = false, message = "Giá size phải không âm và có tối đa hai chữ số thập phân." });
 
-                var categoryName = category_name?.Trim().ToLower();
-                var cat = db.Categories.FirstOrDefault(c => c.category_name.Trim().ToLower() == categoryName);
-                if (cat != null)
+                if (remove_image)
+                {
+                    prod.image_url = null;
+                }
+                else if (!string.IsNullOrWhiteSpace(image_url))
                 {
                     string savedImagePath;
                     string imageError;
