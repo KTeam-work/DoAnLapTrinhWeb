@@ -121,6 +121,7 @@
                     <div class="row mb-3 small">
                         <div class="col-6"><strong>Mã Phiếu:</strong> <span id="receiptCode" class="text-primary fw-bold"></span></div>
                         <div class="col-6 text-end"><strong>Nhà Cung Cấp:</strong> <span id="receiptSupplier"></span></div>
+                        <div class="col-12 mt-2"><strong>Kho nhập:</strong> <span id="receiptWarehouse"></span></div>
                     </div>
 
                     <table class="table table-bordered align-middle small mb-3">
@@ -143,7 +144,7 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Đóng</button>
                     <button type="button" class="btn btn-success fw-bold px-4" id="btnModalConfirm" onclick="confirmImportFromModal()">
-                        <i class="fa-solid fa-box-archive me-2"></i> Xác Nhận Hàng Về (Cộng Kho)
+                        Xác Nhận Hàng Về
                     </button>
                 </div>
             </div>
@@ -153,15 +154,17 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script>
         let currentViewingPoId = '';
+        const minExpiryDate = '@DateTime.Today.ToString("yyyy-MM-dd")';
 
         function viewReceipt(code, status) {
             currentViewingPoId = code;
             $.getJSON('@Url.Action("GetPurchaseOrderDetail", "Inventory")', { poId: code }, function (res) {
-                if (!res.success) { alert(res.message); return; }
+                if (!res.success) { AppDialog.show(res.message); return; }
 
                 let po = res.data;
                 $('#receiptCode').text(po.po_id);
                 $('#receiptSupplier').text(po.supplier_name);
+                $('#receiptWarehouse').text(po.warehouse_name || 'Chưa ghi nhận');
 
                 let tbody = $('#confirmItemsBody');
                 tbody.empty();
@@ -179,7 +182,7 @@
                     if (status === 'Pending') {
                         row.append(
                             $('<td>').append($('<input>', { type: 'text', class: 'form-control form-control-sm input-batch', maxlength: 80, required: true })),
-                            $('<td>').append($('<input>', { type: 'date', class: 'form-control form-control-sm input-expiry', required: true }))
+                            $('<td>').append($('<input>', { type: 'date', class: 'form-control form-control-sm input-expiry', min: minExpiryDate, required: true }))
                         );
                     } else {
                         row.append($('<td>').text(itm.batch_no || '---'), $('<td>').text(itm.expiry_date || '---'));
@@ -199,11 +202,13 @@
             });
         }
 
-        function confirmImportFromModal() {
+        async function confirmImportFromModal() {
             if (!currentViewingPoId) return;
 
             let items = [];
             let isValid = true;
+            let hasNegativeBatch = false;
+            let hasPastExpiry = false;
 
             $('#confirmItemsBody tr').each(function () {
                 let podId = $(this).data('podid');
@@ -212,6 +217,12 @@
 
                 if (!batch || !expiry) {
                     isValid = false;
+                }
+                if (batch && /^-[0-9]+(?:[.,][0-9]+)?$/.test(batch.trim())) {
+                    hasNegativeBatch = true;
+                }
+                if (expiry && expiry < minExpiryDate) {
+                    hasPastExpiry = true;
                 }
 
                 items.push({
@@ -222,36 +233,46 @@
             });
 
             if (!isValid) {
-                alert("Vui lòng điền đầy đủ Mã Lô và Hạn Sử Dụng cho tất cả mặt hàng trước khi xác nhận!");
+                AppDialog.show("Vui lòng điền đầy đủ Mã Lô và Hạn Sử Dụng cho tất cả mặt hàng trước khi xác nhận!");
                 return;
             }
 
-            if (!confirm("Xác nhận hàng đã về kho và cộng dồn số lượng tồn thực tế?")) return;
+            if (hasNegativeBatch) {
+                AppDialog.show("Mã lô không được chỉ là số âm. Vui lòng nhập mã lô trên bao bì nhà cung cấp!");
+                return;
+            }
+
+            if (hasPastExpiry) {
+                AppDialog.show("Hạn sử dụng không được trước ngày hôm nay!");
+                return;
+            }
+
+            if (!await AppDialog.confirm("Xác nhận hàng đã về kho và cộng dồn số lượng tồn thực tế?")) return;
 
             $.ajax({
                 url: '@Url.Action("ConfirmImportWithBatch", "Inventory")',
                 type: 'POST',
                 contentType: 'application/json',
                 data: JSON.stringify({ poId: currentViewingPoId, items: items }),
-                success: function (res) {
+                success: async function (res) {
                     if (res.success) {
-                        alert(res.message);
+                        await AppDialog.show(res.message, 'success');
                         location.reload();
                     } else {
-                        alert(res.message);
+                        AppDialog.show(res.message);
                     }
                 },
                 error: function () {
-                    alert("Lỗi kết nối máy chủ.");
+                    AppDialog.show("Lỗi kết nối máy chủ.");
                 }
             });
         }
 
-        function cancelReceipt(code) {
-            if (!confirm("Bạn có chắc muốn HỦY phiếu nhập " + code + "?")) return;
-            $.post('@Url.Action("CancelPurchaseOrder", "Inventory")', { poId: code }, function (res) {
-                if (res.success) { alert(res.message); location.reload(); }
-                else { alert(res.message); }
+        async function cancelReceipt(code) {
+            if (!await AppDialog.confirm("Bạn có chắc muốn HỦY phiếu nhập " + code + "?")) return;
+            $.post('@Url.Action("CancelPurchaseOrder", "Inventory")', { poId: code }, async function (res) {
+                if (res.success) { await AppDialog.show(res.message, 'success'); location.reload(); }
+                else { AppDialog.show(res.message); }
             });
         }
     </script>

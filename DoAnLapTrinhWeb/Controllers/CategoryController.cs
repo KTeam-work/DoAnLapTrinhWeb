@@ -8,6 +8,19 @@ public class CategoryController : Controller
 {
     private QUANLYBANTRASUAEntities db = new QUANLYBANTRASUAEntities();
 
+    private string ValidateCategory(string name, string description, string status, string currentId = null)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 100)
+            return "Tên danh mục phải có từ 1 đến 100 ký tự.";
+        if (description?.Length > 255)
+            return "Mô tả chỉ được tối đa 255 ký tự.";
+        if (status != "Active" && status != "Inactive")
+            return "Trạng thái danh mục không hợp lệ.";
+        if (db.Categories.Any(c => c.category_name == name && (currentId == null || c.category_id != currentId)))
+            return "Tên danh mục đã tồn tại.";
+        return null;
+    }
+
     // 1. TRANG INDEX: Trả về danh sách để hiển thị
     // GET: Category/Index
     public ActionResult Index()
@@ -39,17 +52,17 @@ public class CategoryController : Controller
     {
         try
         {
-            if (string.IsNullOrEmpty(category_name))
-            {
-                return Json(new { success = false, message = "Tên danh mục không được để trống" });
-            }
+            category_name = category_name?.Trim();
+            status = string.IsNullOrWhiteSpace(status) ? "Active" : status.Trim();
+            var error = ValidateCategory(category_name, description, status);
+            if (error != null) return Json(new { success = false, message = error });
 
             Category cat = new Category()
             {
                 category_id = category_id != null ? category_id.Trim() : "CAT0000001",
-                category_name = category_name.Trim(),
+                category_name = category_name,
                 description = description,
-                status = string.IsNullOrEmpty(status) ? "Active" : status
+                status = status
             };
 
             db.Categories.Add(cat);
@@ -81,6 +94,7 @@ public class CategoryController : Controller
             return HttpNotFound();
         }
 
+        ViewBag.CanDelete = !db.Products.Any(p => p.category_id == trimmedId);
         return View(category);
     }
 
@@ -100,7 +114,12 @@ public class CategoryController : Controller
 
             if (cat != null)
             {
-                cat.category_name = category_name != null ? category_name.Trim() : cat.category_name;
+                var nextName = category_name?.Trim();
+                status = status?.Trim();
+                var error = ValidateCategory(nextName, description, status, trimmedId);
+                if (error != null) return Json(new { success = false, message = error });
+
+                cat.category_name = nextName;
                 cat.description = description;
                 cat.status = status;
 
@@ -132,9 +151,19 @@ public class CategoryController : Controller
 
         if (category != null)
         {
-            db.Categories.Remove(category);
-            db.SaveChanges();
-            return Json(new { success = true });
+            if (db.Products.Any(p => p.category_id == trimmedId))
+                return Json(new { success = false, message = "Danh mục còn sản phẩm nên không thể xóa." });
+
+            try
+            {
+                db.Categories.Remove(category);
+                db.SaveChanges();
+                return Json(new { success = true });
+            }
+            catch (System.Data.Entity.Infrastructure.DbUpdateException)
+            {
+                return Json(new { success = false, message = "Không thể xóa danh mục. Hãy kiểm tra các sản phẩm đang dùng danh mục này." });
+            }
         }
 
         return Json(new { success = false, message = "Không tìm thấy danh mục" });

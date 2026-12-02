@@ -163,7 +163,13 @@
     <Compile Include="App_Start\WebApiConfig.cs" />
     <Compile Include="Services\RequestAccess.cs" />
     <Compile Include="Services\AccountPasswords.cs" />
+    <Compile Include="Services\AccountEmail.cs" />
+    <Compile Include="Services\AccountEmailAddress.cs" />
+    <Compile Include="Services\ShiftEmail.cs" />
+    <Compile Include="Services\VoucherEmail.cs" />
+    <Compile Include="Services\CustomerPhone.cs" />
     <Compile Include="Services\OrderRules.cs" />
+    <Compile Include="Services\WarehouseStockService.cs" />
     <Compile Include="Controllers\AccountController.cs" />
     <Compile Include="Controllers\CategoryApiController.cs" />
     <Compile Include="Controllers\CategoryController.cs" />
@@ -238,6 +244,8 @@
     <Compile Include="Models\ProductSize.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
+    <Compile Include="Models\SizeDefinition.cs" />
+    <Compile Include="Models\Warehouse.cs" />
     <Compile Include="Models\ProductTopping.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
@@ -410,6 +418,8 @@
     <Content Include="Scripts\modernizr-2.8.3.js" />
     <Content Include="Scripts\ScriptHomeIndex.js" />
     <Content Include="Scripts\StorefrontMotion.js" />
+    <Content Include="Scripts\ProductSizePrices.js" />
+    <Content Include="Scripts\CustomerAccountActions.js" />
     <Content Include="Web.config" />
     <Content Include="Web.Debug.config">
       <DependentUpon>Web.config</DependentUpon>
@@ -443,6 +453,8 @@
     <Content Include="Views\Payment\Result.cshtml" />
     <Content Include="Views\Product\Details.cshtml" />
     <Content Include="Views\Product\Index.cshtml" />
+    <Content Include="Views\Product\_SizePriceFields.cshtml" />
+    <Content Include="Views\Shared\_ActionDialog.cshtml" />
     <Content Include="Views\Profile\ChangePassword.cshtml" />
     <Content Include="Views\Profile\Index.cshtml" />
     <Content Include="Views\Category\Create.cshtml" />
@@ -453,6 +465,15 @@
     <Content Include="Views\Account\Register.cshtml" />
     <Content Include="Views\Account\ResetPassword.cshtml" />
     <None Include="Database\20261130_FlowConstraints.sql" />
+    <None Include="Database\20261202_SharedSizes.sql" />
+    <None Include="Database\20261202_InventoryWarehouses.sql" />
+    <None Include="Database\20261203_WarehouseStock.sql" />
+    <None Include="Database\20261203_IngredientIssueWarehouses.sql" />
+    <None Include="Database\20261203_OrderPackaging.sql" />
+    <None Include="Database\20261203_OrderStockReservations.sql" />
+    <None Include="Database\20261202_ToppingIngredients.sql" />
+    <None Include="Database\20261202_RoleDescriptionsUnicode.sql" />
+    <None Include="Database\20261202_ShiftNamesUnicode.sql" />
     <Content Include="Views\Size\Index.cshtml" />
     <Content Include="Views\Review\Index.cshtml" />
     <Content Include="Shared\_Layout.cshtml" />

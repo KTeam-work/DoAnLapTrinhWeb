@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Globalization;
 using DoAnLapTrinhWeb.Models;
 
 namespace DoAnLapTrinhWeb.Services
@@ -27,6 +28,21 @@ namespace DoAnLapTrinhWeb.Services
 
         internal static IQueryable<string> ActiveAdminIds(QUANLYBANTRASUAEntities db) =>
             db.Users.Where(u => u.status == "Active" && u.role_id == "R01").Select(u => u.user_id);
+
+        internal static void AddVoucherNotice(QUANLYBANTRASUAEntities db, string userId, Voucher voucher) =>
+            Add(db, userId, "LumiTea có voucher mới", VoucherTerms(voucher),
+                "PROMOTION", voucher.voucher_id.Trim(), "Voucher");
+
+        internal static string VoucherTerms(Voucher voucher)
+        {
+            var culture = CultureInfo.GetCultureInfo("vi-VN");
+            var discount = voucher.type == "Percent" ? voucher.value.ToString("0.##", culture) + "%"
+                : voucher.value.ToString("N0", culture) + " đ";
+            var condition = voucher.min_order_amount == 0 ? " cho mọi giá trị đơn hàng"
+                : " cho đơn từ " + voucher.min_order_amount.ToString("N0", culture) + " đ";
+            return $"Mã {voucher.code.Trim()} giảm {discount}{condition}. " +
+                $"Áp dụng từ {voucher.start_date:dd/MM/yyyy HH:mm} đến {voucher.end_date:dd/MM/yyyy HH:mm}.";
+        }
 
         internal static void AddLowStock(QUANLYBANTRASUAEntities db, Ingredient ingredient, decimal remaining)
         {

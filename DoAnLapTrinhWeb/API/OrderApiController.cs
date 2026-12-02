@@ -141,6 +141,7 @@ namespace DoAnLapTrinhWeb.API
             {
                 try
                 {
+                    WarehouseStockService.LockOrderStock(db);
                     var items = request.Items.Select(i => OrderRules.PriceItem(db, i.ProductId, i.SizeId,
                         i.Toppings?.Select(t => t?.ToppingId), i.Quantity, i.Note)).ToList();
                     var subtotal = items.Sum(i => i.TotalPrice);
@@ -154,13 +155,15 @@ namespace DoAnLapTrinhWeb.API
                     order = new Order
                     {
                         order_id = OrderRules.NewId("OD"), user_id = userId, customer_id = customerId,
+                        warehouse_id = WarehouseStockService.GetMainWarehouseId(db),
+                        bag_ingredient_id = OrderRules.GetOrderBagId(db),
                         source = "Online", delivery_type = request.DeliveryType, status = "Pending",
                         voucher_id = voucher?.voucher_id, discount_amount = discount, total_amount = total,
                         note = request.Note?.Trim(), created_at = DateTime.Now, redeemed_points = 0,
                         delivery_address = request.DeliveryType == "Delivery" ? request.DeliveryAddress.Trim() : "Nhận tại cửa hàng"
                     };
                     db.Orders.Add(order);
-                    OrderRules.AddLines(db, order.order_id, items);
+                    var details = OrderRules.AddLines(db, order.order_id, items);
                     OrderRules.RecordStatus(db, order, null, userId);
                     db.Payments.Add(new Payment
                     {
@@ -169,6 +172,9 @@ namespace DoAnLapTrinhWeb.API
                         paid_at = total == 0m ? (DateTime?)DateTime.Now : null
                     });
                     db.SaveChanges();
+                    OrderRules.ReserveIngredients(db, order,
+                        method == "VNPay" && total > 0m ?
+                            (DateTime?)DateTime.UtcNow.AddMinutes(OrderRules.VnPayHoldMinutes) : null, details);
                     transaction.Commit();
                 }
                 catch (InvalidOperationException ex)
@@ -214,6 +220,7 @@ namespace DoAnLapTrinhWeb.API
             {
                 try
                 {
+                    WarehouseStockService.LockOrderStock(db);
                     var order = OrderRules.LockOrder(db, id.Trim());
                     if (order == null) return Json(new { success = false, message = "Không tìm thấy đơn hàng." });
                     if (order.status == newStatus) return Json(new { success = true, message = "Trạng thái đã được cập nhật." });
@@ -246,7 +253,11 @@ namespace DoAnLapTrinhWeb.API
                                 payment.paid_at = DateTime.Now;
                             }
                         }
+                        OrderRules.ReserveIngredients(db, order);
                     }
+
+                    if (newStatus == "Preparing")
+                        OrderRules.ConsumeIngredientsOnce(db, order, actor);
 
                     if (newStatus == "Completed")
                         OrderRules.Complete(db, order, payment, actor, allowCashSettlement: true);
@@ -256,6 +267,7 @@ namespace DoAnLapTrinhWeb.API
                         if (payment?.payment_status == "Paid" && payment.amount > 0m)
                             throw new InvalidOperationException("Phải đối soát và xử lý hoàn tiền trước khi hủy đơn đã thanh toán.");
                         if (payment?.payment_status == "Pending") payment.payment_status = "Failed";
+                        OrderRules.ReleaseStockReservation(db, order.order_id);
                         if (order.redeemed_points.GetValueOrDefault() > 0 && order.customer_id != null)
                         {
                             var customer = OrderRules.LockCustomer(db, order.customer_id);

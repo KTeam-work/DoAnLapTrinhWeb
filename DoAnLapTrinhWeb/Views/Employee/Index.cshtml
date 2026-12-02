@@ -1,9 +1,11 @@
 ﻿@model IEnumerable<DoAnLapTrinhWeb.Models.User>
+@using DoAnLapTrinhWeb.Services
 
 @{
     ViewBag.Title = "Quản lý Nhân viên";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
     var roles = ViewBag.Roles as List<DoAnLapTrinhWeb.Models.Role> ?? new List<DoAnLapTrinhWeb.Models.Role>();
+    var pendingInvitationIds = ViewBag.PendingInvitationIds as HashSet<string>;
 }
 
 <!-- Fonts & FontAwesome -->
@@ -16,17 +18,11 @@
     <!-- Thông báo nếu có -->
     @if (TempData["Success"] != null)
     {
-        <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-3" role="alert">
-            <i class="fa-solid fa-circle-check me-2"></i>@TempData["Success"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <span hidden data-action-result="success" data-message="@TempData["Success"]"></span>
     }
     @if (TempData["Error"] != null)
     {
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm mb-3" role="alert">
-            <i class="fa-solid fa-triangle-exclamation me-2"></i>@TempData["Error"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <span hidden data-action-result="error" data-message="@TempData["Error"]"></span>
     }
 
     <!-- 1. Header & Breadcrumb -->
@@ -146,11 +142,12 @@
                             else if (roleName.Contains("Thu ngân")) { roleClass = "cashier"; }
 
                             var isActive = item.status == "Active";
+                            var invitationPending = pendingInvitationIds?.Contains(item.user_id.Trim()) == true;
 
                             string initials = "NV";
                             if (!string.IsNullOrWhiteSpace(item.full_name))
                             {
-                                var parts = item.full_name.Trim().Split(' ');
+                                var parts = item.full_name.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
                                 initials = parts.Length > 1
                                     ? (parts[parts.Length - 2][0].ToString() + parts[parts.Length - 1][0].ToString()).ToUpper()
                                     : parts[0].Substring(0, Math.Min(2, parts[0].Length)).ToUpper();
@@ -169,7 +166,13 @@
                                     </div>
                                 </td>
                                 <td><span class="role-badge @roleClass">@roleName</span></td>
-                                <td><span class="fw-semibold text-secondary font-monospace small">@item.username</span></td>
+                                <td>
+                                    <span class="fw-semibold text-secondary font-monospace small">@item.username</span>
+                                    @if (invitationPending)
+                                    {
+                                        <div class="small text-muted">Chờ đặt mật khẩu</div>
+                                    }
+                                </td>
                                 <td><a href="mailto:@item.email" class="text-success text-decoration-none fw-medium">@(item.email ?? "---")</a></td>
                                 <td class="text-muted fw-medium">@(string.IsNullOrEmpty(item.phone) ? "---" : item.phone)</td>
                                 <td>
@@ -178,8 +181,18 @@
                                     </div>
                                 </td>
                                 <td class="text-end">
-                                    <button class="action-btn-pill delete" onclick="deleteEmployee('@item.user_id.Trim()')" title="Xóa nhân viên">
-                                        <i class="fa-solid fa-trash-can"></i>
+                                    @if (invitationPending && isActive)
+                                    {
+                                        <button type="button" class="action-btn-pill" data-employee-id="@item.user_id.Trim()"
+                                                onclick="resendEmployeeInvitation(this)" title="Gửi lại email đặt mật khẩu" aria-label="Gửi lại email đặt mật khẩu">
+                                            <i class="fa-solid fa-envelope" aria-hidden="true"></i>
+                                        </button>
+                                    }
+                                    <button type="button" class="action-btn-pill edit" onclick="openEditEmployee(this)"
+                                            data-employee-id="@item.user_id.Trim()" data-full-name="@item.full_name"
+                                            data-email="@item.email" data-phone="@item.phone"
+                                            title="Sửa thông tin nhân viên" aria-label="Sửa thông tin nhân viên">
+                                        <i class="fa-solid fa-pen-to-square"></i>
                                     </button>
                                 </td>
                             </tr>
@@ -209,7 +222,7 @@
 <div class="modal fade" id="createEmployeeModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content" style="border-radius: 20px; border: none; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);">
-            <form action="@Url.Action("Create", "Employee")" method="post">
+            <form id="createEmployeeForm" action="@Url.Action("Create", "Employee")" method="post">
                 @Html.AntiForgeryToken()
                 <div class="modal-header px-4 pt-4 border-0">
                     <h5 class="fw-bold text-dark mb-0"><i class="fa-solid fa-user-plus text-success me-2"></i>Thêm Nhân Viên Mới</h5>
@@ -220,40 +233,29 @@
                     <!-- 1. Họ và tên -->
                     <div class="mb-3">
                         <label class="form-label text-muted small fw-bold">HỌ VÀ TÊN <span class="text-danger">*</span></label>
-                        <input type="text" name="FullName" class="form-control bg-light" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" placeholder="Nhập họ và tên..." required />
+                        <input type="text" name="FullName" class="form-control bg-light" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" placeholder="Nhập họ và tên..." maxlength="100" required />
                     </div>
 
                     <!-- 2. Chức vụ / Vai trò -->
                     <div class="mb-3">
-                        <label class="form-label text-muted small fw-bold">CHỨC VỤ / VAI TRÒ <span class="text-danger">*</span></label>
-                        <select name="RoleId" class="form-select bg-light text-dark fw-medium" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" required>
-                            <option value="" disabled selected>-- Chọn vị trí công việc --</option>
-                            @if (roles.Any())
-                            {
-                                foreach (var role in roles)
-                                {
-                                    <option value="@role.role_id.Trim()">@role.role_name (@role.description)</option>
-                                }
-                            }
-                        </select>
+                        <label for="employeeRoleLabel" class="form-label text-muted small fw-bold">CHỨC VỤ / VAI TRÒ</label>
+                        <input id="employeeRoleLabel" type="text" class="form-control bg-light" value="Nhân viên" readonly />
+                        <input type="hidden" name="RoleId" value="R02" />
                     </div>
 
                     <!-- 3. Số điện thoại -->
                     <div class="mb-3">
-                        <label class="form-label text-muted small fw-bold">SỐ ĐIỆN THOẠI</label>
-                        <input type="text" name="Phone" class="form-control bg-light" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" placeholder="Ví dụ: 0901234567" />
+                        <label for="employeePhone" class="form-label text-muted small fw-bold">SỐ ĐIỆN THOẠI</label>
+                        <input type="tel" id="employeePhone" name="Phone" class="form-control bg-light" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" placeholder="Ví dụ: 0901234567"
+                               inputmode="numeric" maxlength="@CustomerPhone.Length" pattern="@CustomerPhone.Pattern" title="@CustomerPhone.FormatError" />
                     </div>
 
                     <!-- 4. Email Tài Khoản -->
                     <div class="mb-3">
-                        <label class="form-label text-muted small fw-bold">EMAIL TÀI KHOẢN</label>
-                        <input type="email" name="Email" class="form-control bg-light" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" placeholder="nhanvien@lumitea.com" />
-                    </div>
-
-                    <div class="mb-3">
-                        <label for="employeePassword" class="form-label">Mật khẩu khởi tạo</label>
-                        <input type="password" id="employeePassword" name="Password" class="form-control" minlength="8" maxlength="128" autocomplete="new-password" required />
-                        <small class="text-muted">Dùng chữ hoa, chữ thường, số và ký tự đặc biệt.</small>
+                        <label for="employeeEmail" class="form-label text-muted small fw-bold">EMAIL TÀI KHOẢN <span class="text-danger">*</span></label>
+                        <input type="email" id="employeeEmail" name="Email" class="form-control bg-light" style="border-radius: 10px; padding: 10px; border: 1px solid #e2e8f0;" placeholder="nhanvien@lumitea.com"
+                               maxlength="@AccountEmailAddress.MaxLength" pattern="@AccountEmailAddress.Pattern" title="@AccountEmailAddress.FormatError" required />
+                        <div class="form-text">Nhân viên sẽ nhận tên đăng nhập và liên kết tự đặt mật khẩu qua email này.</div>
                     </div>
 
                 </div>
@@ -266,8 +268,107 @@
     </div>
 </div>
 
+<div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-labelledby="editEmployeeTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 20px; border: none; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);">
+            <form id="editEmployeeForm" action="@Url.Action("Edit", "Employee")" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="editEmployeeId" />
+                <div class="modal-header px-4 pt-4 border-0">
+                    <h5 class="fw-bold text-dark mb-0" id="editEmployeeTitle">
+                        <i class="fa-solid fa-user-pen text-success me-2"></i>Sửa thông tin nhân viên
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body px-4 py-3">
+                    <div class="mb-3">
+                        <label for="editEmployeeName" class="form-label text-muted small fw-bold">HỌ VÀ TÊN <span class="text-danger">*</span></label>
+                        <input type="text" id="editEmployeeName" name="FullName" class="form-control bg-light"
+                               maxlength="100" required />
+                    </div>
+                    <div class="mb-3">
+                        <label for="editEmployeePhone" class="form-label text-muted small fw-bold">SỐ ĐIỆN THOẠI</label>
+                        <input type="tel" id="editEmployeePhone" name="Phone" class="form-control bg-light"
+                               inputmode="numeric" maxlength="@CustomerPhone.Length" pattern="@CustomerPhone.Pattern"
+                               title="@CustomerPhone.FormatError" />
+                    </div>
+                    <div class="mb-3">
+                        <label for="editEmployeeEmail" class="form-label text-muted small fw-bold">EMAIL TÀI KHOẢN <span class="text-danger">*</span></label>
+                        <input type="email" id="editEmployeeEmail" name="Email" class="form-control bg-light"
+                               maxlength="@AccountEmailAddress.MaxLength" pattern="@AccountEmailAddress.Pattern"
+                               title="@AccountEmailAddress.FormatError" required />
+                    </div>
+                    <div class="form-text">Tên đăng nhập và vai trò không thay đổi.</div>
+                </div>
+                <div class="modal-footer px-4 pb-4 border-0">
+                    <button type="button" class="btn btn-light fw-semibold" data-bs-dismiss="modal">Hủy</button>
+                    <button type="submit" class="btn-add-glow">Lưu thay đổi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
+    const createEmployeeForm = document.getElementById('createEmployeeForm');
+    createEmployeeForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const button = this.querySelector('button[type="submit"]');
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            const res = await $.post(this.action, $(this).serialize());
+            await AppDialog.show(res.message, !res.success ? 'error' : res.emailSent ? 'success' : 'info');
+            if (res.success) location.reload();
+        } catch {
+            await AppDialog.show('Không thể thêm nhân viên. Vui lòng thử lại.');
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    const editEmployeeForm = document.getElementById('editEmployeeForm');
+    editEmployeeForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const button = this.querySelector('button[type="submit"]');
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            const res = await $.post(this.action, $(this).serialize());
+            await AppDialog.show(res.message, !res.success ? 'error' : res.emailSent === false ? 'info' : 'success');
+            if (res.success) location.reload();
+        } catch {
+            await AppDialog.show('Không thể cập nhật nhân viên. Vui lòng thử lại.');
+        } finally {
+            button.disabled = false;
+        }
+    });
+
+    function openEditEmployee(button) {
+        document.getElementById('editEmployeeId').value = button.dataset.employeeId;
+        document.getElementById('editEmployeeName').value = button.dataset.fullName || '';
+        document.getElementById('editEmployeePhone').value = button.dataset.phone || '';
+        document.getElementById('editEmployeeEmail').value = button.dataset.email || '';
+        new bootstrap.Modal(document.getElementById('editEmployeeModal')).show();
+    }
+
+    async function resendEmployeeInvitation(button) {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            const res = await $.post('@Url.Action("ResendInvitation", "Employee")', {
+                id: button.dataset.employeeId,
+                __RequestVerificationToken: createEmployeeForm.querySelector('[name="__RequestVerificationToken"]').value
+            });
+            await AppDialog.show(res.message, res.success ? 'success' : 'error');
+        } catch {
+            await AppDialog.show('Không thể gửi email đặt mật khẩu. Vui lòng thử lại.');
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     // 1. Tìm kiếm và lọc
     function filterTable() {
         let searchInput = document.getElementById('tableSearchInput').value.toLowerCase().trim();
@@ -290,28 +391,18 @@
 
     // 2. Bật / Tắt trạng thái hoạt động của nhân viên
     function toggleStatus(userId) {
-        $.post('@Url.Action("ToggleStatus", "Employee")', { id: userId }, function (res) {
+        $.post('@Url.Action("ToggleStatus", "Employee")', {
+            id: userId,
+            __RequestVerificationToken: createEmployeeForm.querySelector('[name="__RequestVerificationToken"]').value
+        }, async function (res) {
             if (res.success) {
                 // Cập nhật lại thuộc tính để lọc
                 let row = $(`tr:has(input[onchange*="${userId}"])`);
                 row.attr('data-status', res.is_active ? 'active' : 'locked');
+                await AppDialog.show(res.message, res.emailSent ? 'success' : 'info');
             } else {
-                alert(res.message);
+                await AppDialog.show(res.message);
                 location.reload();
-            }
-        });
-    }
-
-    // 3. Xóa nhân viên
-    function deleteEmployee(userId) {
-        if (!confirm("Bạn có chắc chắn muốn xóa tài khoản nhân viên này?")) return;
-
-        $.post('@Url.Action("Delete", "Employee")', { id: userId }, function (res) {
-            if (res.success) {
-                alert(res.message);
-                location.reload();
-            } else {
-                alert(res.message);
             }
         });
     }

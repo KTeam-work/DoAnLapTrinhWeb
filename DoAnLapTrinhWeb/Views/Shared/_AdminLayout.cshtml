@@ -118,6 +118,7 @@
                     </button>
                     <ul class="dropdown-menu">
                         <li>@NavItem("Nhập / xuất kho", "Inventory", "Index", controller, action)</li>
+                        <li>@NavItem("Lịch sử nhập kho", "Inventory", "LichSuNhap", controller, action)</li>
                         <li>@NavItem("Nguyên liệu", "Ingredient", "Index", controller, action)</li>
                         @if (!isStaff)
                         {
@@ -163,6 +164,7 @@
         @RenderBody()
     </main>
 
+    @Html.Partial("_ActionDialog")
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

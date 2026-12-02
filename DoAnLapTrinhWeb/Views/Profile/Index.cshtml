@@ -1,18 +1,33 @@
 ﻿@model DoAnLapTrinhWeb.Models.User
+@using DoAnLapTrinhWeb.Services
 @{
     ViewBag.Title = "Hồ sơ cá nhân";
     ViewBag.Active = "profile";
-    string role = (Session["UserRole"]?.ToString() ?? "").Trim();
+    string role = Model.role_id?.Trim();
+    var birthday = ViewBag.Birthday as DateTime?;
+    string roleLabel;
+    string accessLabel;
+    string roleDescription;
     if (role == "R02")
     {
         Layout = "~/Views/Shared/_StaffLayout.cshtml";
+        roleLabel = "Nhân viên";
+        accessLabel = roleLabel;
+        roleDescription = "Nhân sự bán hàng / Pha chế";
     }
-    else if(role == "R01")
+    else if (role == "R01")
     {
         Layout = "~/Views/Shared/_AdminLayout.cshtml";
-    }else
+        roleLabel = "Quản trị viên";
+        accessLabel = "Toàn quyền";
+        roleDescription = "Quản trị hệ thống";
+    }
+    else
     {
         Layout = "~/Views/Shared/_Layout.cshtml";
+        roleLabel = role == "R03" ? "Khách hàng" : "Chưa xác định";
+        accessLabel = roleLabel;
+        roleDescription = roleLabel;
     }
 
     string initials = string.IsNullOrWhiteSpace(Model.full_name)
@@ -27,27 +42,6 @@
         margin: 0 auto;
         padding: 24px;
         font-family: 'Quicksand', sans-serif;
-    }
-
-    /* Alert Message */
-    .alert-box {
-        padding: 12px 18px;
-        border-radius: 12px;
-        font-size: 13.5px;
-        margin-bottom: 20px;
-        font-weight: 600;
-    }
-
-    .alert-success {
-        background: #e8f5e9;
-        color: #2e7d32;
-        border: 1px solid #c8e6c9;
-    }
-
-    .alert-danger {
-        background: #ffebee;
-        color: #c62828;
-        border: 1px solid #ffcdd2;
     }
 
     /* Top Hero Banner & Info Card */
@@ -292,11 +286,11 @@
 <div class="dashboard-profile">
     @if (TempData["SuccessMessage"] != null)
     {
-        <div class="alert-box alert-success">@TempData["SuccessMessage"]</div>
+        <span hidden data-action-result="success" data-message="@TempData["SuccessMessage"]"></span>
     }
     @if (TempData["ErrorMessage"] != null)
     {
-        <div class="alert-box alert-danger">@TempData["ErrorMessage"]</div>
+        <span hidden data-action-result="error" data-message="@TempData["ErrorMessage"]"></span>
     }
     <div class="hero-card">
         <div class="hero-banner"></div>
@@ -309,7 +303,7 @@
             <div class="user-titles">
                 <h1>
                     @Model.full_name
-                    <span class="badge-role">@(role == "R02" ? "Nhân viên" : "Quản trị viên")</span>
+                    <span class="badge-role">@roleLabel</span>
                 </h1>
                 <p>Mã tài khoản: <b>@Model.user_id</b> &bull; Tham gia từ: @Model.created_at.ToString("dd/MM/yyyy")</p>
             </div>
@@ -321,8 +315,8 @@
                     <span>Trạng thái tài khoản</span>
                 </div>
                 <div class="stat-item">
-                    <b>@(role == "R02" ? "Nhân viên" : "Toàn quyền")</b>
-                    <span>Phân quyền hệ thống</span>
+                    <b>@accessLabel</b>
+                    <span>@(role == "R01" || role == "R02" ? "Phân quyền hệ thống" : "Loại tài khoản")</span>
                 </div>
                 <div class="stat-item">
                     <b>@Model.created_at.ToString("MM/yyyy")</b>
@@ -342,16 +336,36 @@
                 @Html.AntiForgeryToken()
                 <div class="form-group">
                     <label for="FullName">Họ và tên</label>
-                    <input type="text" id="FullName" name="FullName" value="@Model.full_name" required />
+                    @Html.TextBox("FullName", Model.full_name, new { required = "required", maxlength = 100, autocomplete = "name", aria_describedby = "fullNameError" })
+                    @Html.ValidationMessage("FullName", "", new { id = "fullNameError", @class = "text-danger small" })
                 </div>
                 <div class="form-group">
                     <label for="Email">Địa chỉ Email</label>
-                    <input type="email" id="Email" name="Email" value="@Model.email" required />
+                    @Html.TextBox("Email", Model.email, new { type = "email", required = "required", autocomplete = "email", aria_describedby = "emailError",
+                        maxlength = AccountEmailAddress.MaxLength, pattern = AccountEmailAddress.Pattern, title = AccountEmailAddress.FormatError })
+                    @Html.ValidationMessage("Email", "", new { id = "emailError", @class = "text-danger small" })
                 </div>
                 <div class="form-group">
                     <label for="PhoneNumber">Số điện thoại</label>
-                    <input type="tel" id="PhoneNumber" name="PhoneNumber" value="@Model.phone" />
+                    @if (role == "R03")
+                    {
+                        @Html.TextBox("PhoneNumber", Model.phone, new { type = "tel", inputmode = "numeric", maxlength = CustomerPhone.Length, pattern = CustomerPhone.Pattern, title = CustomerPhone.FormatError, autocomplete = "tel", aria_describedby = "phoneError" })
+                    }
+                    else
+                    {
+                        @Html.TextBox("PhoneNumber", Model.phone, new { type = "tel", maxlength = 15, autocomplete = "tel", aria_describedby = "phoneError" })
+                    }
+                    @Html.ValidationMessage("PhoneNumber", "", new { id = "phoneError", @class = "text-danger small" })
                 </div>
+                if (role == "R03")
+                {
+                    <div class="form-group">
+                        <label for="Birthday">Ngày sinh (không bắt buộc)</label>
+                        @Html.TextBox("Birthday", birthday?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), new { type = "date", max = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), autocomplete = "bday", aria_describedby = "birthdayHint birthdayError" })
+                        <small class="d-block text-muted" id="birthdayHint">Thêm ngày sinh để LumiTea có thể gửi ưu đãi vào dịp sinh nhật của bạn.</small>
+                        @Html.ValidationMessage("Birthday", "", new { id = "birthdayError", @class = "text-danger small" })
+                    </div>
+                }
                 <div class="form-group">
                     <label>Mã tài khoản (Không thể sửa)</label>
                     <input type="text" value="@Model.user_id" readonly />
@@ -374,7 +388,7 @@
             <div class="sec-item">
                 <div>
                     <div class="title">Phiên đăng nhập</div>
-                    <div class="desc">Đăng xuất khỏi hệ thống quản trị</div>
+                    <div class="desc">Đăng xuất khỏi tài khoản</div>
                 </div>
                 <form method="post" action="@Url.Action("Logout", "Account")" class="d-inline">
                     @Html.AntiForgeryToken()
@@ -385,7 +399,7 @@
             <div class="sec-item">
                 <div>
                     <div class="title">Quyền truy cập</div>
-                    <div class="desc">Chức danh: @(role == "R02" ? "Nhân sự bán hàng / Pha chế" : "Quản trị hệ thống")</div>
+                    <div class="desc">@roleDescription</div>
                 </div>
             </div>
         </div>

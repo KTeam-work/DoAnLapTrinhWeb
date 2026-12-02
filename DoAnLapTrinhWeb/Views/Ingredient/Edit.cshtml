@@ -141,6 +141,7 @@
                                 <option value="hop">Hộp</option>
                                 <option value="chai">Chai</option>
                                 <option value="tui">Túi / Bịch</option>
+                                <option value="cái">Cái (ly, nắp, ống hút, muỗng)</option>
                             </datalist>
                         </div>
                         @Html.ValidationMessageFor(m => m.unit, "", new { @class = "text-danger small" })
@@ -185,12 +186,26 @@
 
                     <!-- Trạng thái -->
                     <div class="col-md-6">
+                        <label for="issue_warehouse_id" class="form-label">Kho xuất khi pha chế *</label>
+                        @Html.DropDownListFor(m => m.issue_warehouse_id, (SelectList)ViewBag.IssueWarehouses,
+                            "-- Chọn kho xuất --", new { @class = "form-select", required = "required" })
+                        @Html.ValidationMessageFor(m => m.issue_warehouse_id, "", new { @class = "text-danger small" })
+                    </div>
+                    <div class="col-md-6">
                         <label for="status" class="form-label">Trạng thái sử dụng</label>
                         <select name="status" id="status" class="form-select">
                             <option value="Active" @(Model?.status == "Active" ? "selected" : "")>Hoạt động (Đang áp dụng pha chế)</option>
                             <option value="Inactive" @(Model?.status == "Inactive" ? "selected" : "")>Tạm ngừng (Không hiển thị chọn công thức)</option>
                         </select>
                         @Html.ValidationMessageFor(m => m.status, "", new { @class = "text-danger small" })
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            @Html.CheckBoxFor(m => m.is_order_bag, new { @class = "form-check-input" })
+                            <label for="is_order_bag" class="form-check-label">Dùng làm túi đóng gói theo đơn</label>
+                        </div>
+                        <div class="form-text">Đơn online dùng một túi. Khi bán tại quầy, chọn Đóng chung 1 túi nếu có dùng.</div>
+                        @Html.ValidationMessageFor(m => m.is_order_bag, "", new { @class = "text-danger small" })
                     </div>
                 </div>
 

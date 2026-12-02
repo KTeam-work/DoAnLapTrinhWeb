@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Data.Entity;
+using System.Data.Entity.Infrastructure;
 using System.Linq;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
@@ -34,6 +35,9 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.VipCount = vipCount;
             ViewBag.AvgSpent = avgSpent;
             ViewBag.LockedCount = lockedCount;
+            ViewBag.PendingInvitationIds = new HashSet<string>(customers
+                .Where(c => AccountPasswords.IsInvitationPending(c.User?.password))
+                .Select(c => c.customer_id.Trim()));
 
             return View(customers);
         }
@@ -53,123 +57,223 @@ namespace DoAnLapTrinhWeb.Controllers
 
             if (customer == null) return RedirectToAction("Index");
 
+            ViewBag.InvitationPending = AccountPasswords.IsInvitationPending(customer.User?.password);
+            var now = DateTime.Now;
+            ViewBag.ActiveVoucherCount = db.Vouchers.Count(v =>
+                v.status == "Active" && v.start_date <= now && v.end_date >= now);
             return View(customer);
         }
 
-        // 3. API: LẤY DANH SÁCH VOUCHER ĐANG HOẠT ĐỘNG (CHO MODAL TẶNG VOUCHER)
-        [HttpGet]
-        public JsonResult GetActiveVouchers()
-        {
-            try
-            {
-                var now = DateTime.Now;
-                var list = db.Vouchers
-                    .Where(v => v.status == "Active" && v.end_date >= now)
-                    .AsEnumerable()
-                    .Select(v => new
-                    {
-                        id = v.voucher_id.Trim(),
-                        code = v.code.Trim(),
-                        desc = (v.type == "Percent" ? $"Giảm {v.value:0.##}%" : $"Giảm {v.value:N0}đ") + $" (Đơn tối thiểu {v.min_order_amount:N0}đ)"
-                    })
-                    .ToList();
-
-                return Json(new { success = true, data = list }, JsonRequestBehavior.AllowGet);
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = ex.Message }, JsonRequestBehavior.AllowGet);
-            }
-        }
-
-        // 4. THÊM KHÁCH HÀNG MỚI (MODAL TRANG INDEX)
+        // 3. THÊM KHÁCH HÀNG MỚI (MODAL TRANG INDEX)
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public JsonResult AddCustomer(string name, string phone, string email, DateTime? birthday, string rank)
         {
+            User account;
             try
             {
-                phone = phone?.Trim();
-                if (string.IsNullOrWhiteSpace(name) || phone == null ||
-                    !System.Text.RegularExpressions.Regex.IsMatch(phone, @"\A\+?[0-9]{9,14}\z"))
+                using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
                 {
-                    return Json(new { success = false, message = "Vui lòng nhập họ tên và số điện thoại!" });
+                    name = name?.Trim();
+                    phone = phone?.Trim();
+                    email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+                    if (email == null)
+                        return Json(new { success = false, message = "Vui lòng nhập email để gửi thông tin đăng nhập." });
+                    var error = ValidateCustomer(name, phone, email, birthday, phoneRequired: true);
+                    if (error != null) return Json(new { success = false, message = error });
+                    if (rank != "Standard" && rank != "Gold" && rank != "VIP")
+                        return Json(new { success = false, message = "Hạng thành viên không hợp lệ." });
+
+                    var customer = new Customer
+                    {
+                        customer_id = GenerateNextCustomerId(),
+                        full_name = name, phone = phone, email = email, birthday = birthday?.Date,
+                        loyalty_point = rank == "VIP" ? 1000 : rank == "Gold" ? 500 : 0,
+                        created_at = DateTime.Now
+                    };
+                    db.Customers.Add(customer);
+                    account = CreateCustomerAccount(customer);
+                    db.SaveChanges();
+                    transaction.Commit();
                 }
-
-                if (db.Customers.Any(c => c.phone == phone))
-                {
-                    return Json(new { success = false, message = "Số điện thoại này đã được đăng ký!" });
-                }
-
-                int initialPoints = 0;
-                if (rank == "Gold") initialPoints = 500;
-                else if (rank == "VIP") initialPoints = 1000;
-
-                string newCustomerId = GenerateNextCustomerId();
-
-                var customer = new Customer
-                {
-                    customer_id = newCustomerId,
-                    user_id = null,
-                    full_name = name.Trim(),
-                    phone = phone,
-                    email = !string.IsNullOrWhiteSpace(email) ? email.Trim() : null,
-                    birthday = birthday, // <--- BỔ SUNG GÁN NGÀY SINH TẠI ĐÂY
-                    loyalty_point = initialPoints,
-                    created_at = DateTime.Now
-                };
-
-                db.Customers.Add(customer);
-                db.SaveChanges();
-
-                return Json(new { success = true, message = "Thêm khách hàng thành công!" });
             }
-            catch (System.Data.Entity.Validation.DbEntityValidationException ex)
+            catch (DbUpdateException)
             {
-                var errorMessages = ex.EntityValidationErrors
-                    .SelectMany(x => x.ValidationErrors)
-                    .Select(x => x.ErrorMessage);
-                return Json(new { success = false, message = "Lỗi dữ liệu: " + string.Join("; ", errorMessages) });
+                return Json(new { success = false, message = "Không thể thêm khách hàng. Vui lòng kiểm tra lại thông tin và thử lại." });
             }
-            catch (Exception ex)
-            {
-                var inner = ex.InnerException?.InnerException?.Message ?? ex.InnerException?.Message ?? ex.Message;
-                return Json(new { success = false, message = "Lỗi khi thêm: " + inner });
-            }
+            return InvitationResult(account, "Đã tạo hồ sơ và tài khoản");
         }
 
-        // 5. CẬP NHẬT THÔNG TIN HỒ SƠ (ĐÃ BỔ SUNG THAM SỐ PHONE)
         [HttpPost]
+        [ValidateAntiForgeryToken]
+        public JsonResult SendAccountInvitation(string customerId)
+        {
+            if (string.IsNullOrWhiteSpace(customerId))
+                return Json(new { success = false, message = "Mã khách hàng không hợp lệ." });
+
+            User account;
+            bool created;
+            try
+            {
+                using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
+                {
+                    customerId = customerId.Trim();
+                    var customer = db.Customers.Include(c => c.User).FirstOrDefault(c => c.customer_id == customerId);
+                    if (customer == null)
+                        return Json(new { success = false, message = "Không tìm thấy khách hàng." });
+
+                    account = customer.User;
+                    created = account == null;
+                    if (created)
+                    {
+                        customer.email = customer.email?.Trim();
+                        if (string.IsNullOrEmpty(customer.email))
+                            return Json(new { success = false, message = "Vui lòng bổ sung email liên hệ trong hồ sơ." });
+                        var error = ValidateCustomerEmail(customer.email, customer.customer_id, null);
+                        if (error != null)
+                            return Json(new { success = false, message = error });
+
+                        account = CreateCustomerAccount(customer);
+                        db.SaveChanges();
+                    }
+                    else if (account.role_id?.Trim() != "R03" || account.status != "Active" ||
+                        !AccountPasswords.IsInvitationPending(account.password))
+                        return Json(new { success = false, message = "Chỉ gửi lại được cho tài khoản khách hàng đang chờ đặt mật khẩu." });
+
+                    transaction.Commit();
+                }
+            }
+            catch (DbUpdateException)
+            {
+                return Json(new { success = false, message = "Không thể tạo tài khoản. Vui lòng kiểm tra lại email." });
+            }
+
+            return InvitationResult(account, created ? "Đã tạo tài khoản cho khách hàng" : null);
+        }
+
+        private User CreateCustomerAccount(Customer customer)
+        {
+            var userId = OrderRules.NewId("U");
+            var username = customer.customer_id.Trim();
+            if (db.Users.Any(u => u.username == username))
+                username += "_" + userId.Substring(1);
+            var account = new User
+            {
+                user_id = userId, username = username, password = AccountPasswords.NewInvitationCredential(),
+                role_id = "R03", status = "Active", full_name = customer.full_name,
+                email = customer.email, phone = customer.phone, created_at = DateTime.Now
+            };
+            db.Users.Add(account);
+            customer.User = account;
+            customer.user_id = userId;
+            return account;
+        }
+
+        private JsonResult InvitationResult(User account, string change)
+        {
+            var error = AccountEmail.SendInvitation(account, token => Url.Action("ResetPassword", "Account", new { token }));
+
+            if (error == null)
+                return Json(new { success = true, emailSent = true, message = "Đã gửi tên đăng nhập và liên kết đặt mật khẩu qua email." });
+
+            var message = change == null ? error : $"{change}. Tên đăng nhập: {account.username}. {error}";
+            return Json(new { success = change != null, emailSent = false, message });
+        }
+
+        // 4. CẬP NHẬT THÔNG TIN HỒ SƠ (ĐÃ BỔ SUNG THAM SỐ PHONE)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public JsonResult UpdateProfile(string customerId, string fullName, string phone, string email, DateTime? birthday)
         {
+            var invitationEmailChanged = false;
             try
             {
-                if (string.IsNullOrEmpty(customerId)) return Json(new { success = false, message = "Mã không hợp lệ." });
+                if (string.IsNullOrWhiteSpace(customerId)) return Json(new { success = false, message = "Mã khách hàng không hợp lệ." });
                 customerId = customerId.Trim();
 
-                var customer = db.Customers.Find(customerId);
-                if (customer == null) return Json(new { success = false, message = "Không tìm thấy khách hàng." });
+                using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
+                {
+                    var customer = db.Customers.Include(c => c.User).FirstOrDefault(c => c.customer_id == customerId);
+                    if (customer == null) return Json(new { success = false, message = "Không tìm thấy khách hàng." });
 
-                phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
-                if (phone != null && (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"\A\+?[0-9]{9,14}\z") ||
-                    db.Customers.Any(c => c.phone == phone && c.customer_id != customerId)))
-                    return Json(new { success = false, message = "Số điện thoại không hợp lệ hoặc đã gắn với hồ sơ khác." });
+                    fullName = fullName?.Trim();
+                    phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+                    email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
+                    var error = ValidateCustomer(fullName, phone, email, birthday, phoneRequired: true, customer: customer);
+                    if (error != null) return Json(new { success = false, message = error });
+                    var accountWaiting = customer.User?.role_id?.Trim() == "R03" &&
+                        AccountPasswords.IsInvitationPending(customer.User.password);
+                    if (accountWaiting)
+                    {
+                        if (email == null)
+                            return Json(new { success = false, message = "Tài khoản đang chờ đặt mật khẩu cần có email đăng nhập." });
+                        if (!string.Equals(customer.User.email, email, StringComparison.OrdinalIgnoreCase))
+                        {
+                            customer.User.email = email;
+                            customer.User.password = AccountPasswords.NewInvitationCredential();
+                            invitationEmailChanged = true;
+                        }
+                    }
 
-                if (!string.IsNullOrWhiteSpace(fullName)) customer.full_name = fullName.Trim();
-                customer.phone = phone;
-                if (customer.User != null) customer.User.phone = phone;
-                customer.email = !string.IsNullOrWhiteSpace(email) ? email.Trim() : null;
-                customer.birthday = birthday;
-
-                db.SaveChanges();
-                return Json(new { success = true, message = "Cập nhật hồ sơ khách hàng thành công!" });
+                    customer.full_name = fullName;
+                    customer.phone = phone;
+                    customer.email = email;
+                    customer.birthday = birthday?.Date;
+                    if (customer.User?.role_id?.Trim() == "R03")
+                    {
+                        customer.User.full_name = fullName;
+                        customer.User.phone = phone;
+                    }
+                    db.SaveChanges();
+                    transaction.Commit();
+                }
+                return Json(new
+                {
+                    success = true,
+                    message = invitationEmailChanged
+                        ? "Đã đổi email đăng nhập. Hãy bấm Gửi lại email đặt mật khẩu để gửi liên kết mới."
+                        : "Đã cập nhật hồ sơ khách hàng."
+                });
             }
-            catch (Exception ex)
+            catch (DbUpdateException)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = "Không thể cập nhật khách hàng. Vui lòng thử lại." });
             }
         }
 
-        // 6. CỘNG ĐIỂM TÍCH LŨY THƯỞNG (ĐÃ ĐỔI TÊN THÀNH AddLoyaltyPoints & NHẬN customerId)
+        private string ValidateCustomer(string name, string phone, string email, DateTime? birthday,
+            bool phoneRequired = false, Customer customer = null)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > 100)
+                return "Họ và tên là bắt buộc và tối đa 100 ký tự.";
+            if (phoneRequired && string.IsNullOrEmpty(phone))
+                return "Vui lòng nhập số điện thoại.";
+            if (!string.IsNullOrEmpty(phone) && !CustomerPhone.IsValid(phone))
+                return CustomerPhone.FormatError;
+            if (!ModelState.IsValidField(nameof(birthday)) || birthday?.Date > DateTime.Today)
+                return "Ngày sinh phải hợp lệ và không sau hôm nay.";
+
+            var customerId = customer?.customer_id;
+            var userId = customer?.user_id;
+            if (!string.IsNullOrEmpty(phone) && (customer == null || customer.phone != phone) &&
+                db.Customers.Any(c => c.phone == phone && (customerId == null || c.customer_id != customerId)))
+                return "Số điện thoại đã gắn với khách hàng khác.";
+            return ValidateCustomerEmail(email, customerId, userId,
+                checkDuplicates: !string.Equals(customer?.email, email, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private string ValidateCustomerEmail(string email, string customerId, string userId, bool checkDuplicates = true)
+        {
+            if (email == null) return null;
+            if (!AccountEmailAddress.IsValid(email))
+                return AccountEmailAddress.FormatError;
+            if (checkDuplicates && (db.Customers.Any(c => c.email == email && (customerId == null || c.customer_id != customerId)) ||
+                db.Users.Any(u => u.email == email && (userId == null || u.user_id != userId))))
+                return "Email đã gắn với hồ sơ hoặc tài khoản khác.";
+            return null;
+        }
+
+        // 5. CỘNG ĐIỂM TÍCH LŨY THƯỞNG (ĐÃ ĐỔI TÊN THÀNH AddLoyaltyPoints & NHẬN customerId)
         [HttpPost]
         public JsonResult AddLoyaltyPoints(string customerId, int points)
         {
@@ -193,81 +297,47 @@ namespace DoAnLapTrinhWeb.Controllers
             }
         }
 
-        // 7. KHÓA / MỞ KHÓA TÀI KHOẢN KHÁCH HÀNG (ĐÃ NHẬN customerId)
+        // 6. KHÓA / MỞ KHÓA TÀI KHOẢN KHÁCH HÀNG (ĐÃ NHẬN customerId)
         [HttpPost]
-        public JsonResult ToggleLock(string customerId)
+        [ValidateAntiForgeryToken]
+        public JsonResult ToggleLock(string customerId, bool? locked)
         {
             try
             {
-                if (string.IsNullOrEmpty(customerId)) return Json(new { success = false, message = "Mã không hợp lệ." });
+                if (string.IsNullOrWhiteSpace(customerId) || !locked.HasValue)
+                    return Json(new { success = false, message = "Yêu cầu khóa hoặc mở khóa không hợp lệ." });
 
                 customerId = customerId.Trim();
                 var customer = db.Customers.Include(c => c.User).FirstOrDefault(c => c.customer_id.Trim() == customerId);
                 if (customer == null) return Json(new { success = false, message = "Không tìm thấy khách hàng." });
 
-                if (customer.User == null)
+                if (customer.User?.role_id?.Trim() != "R03")
                 {
                     return Json(new { success = false, message = "Khách hàng này chưa liên kết tài khoản đăng nhập hệ thống nên không thể khóa." });
                 }
 
-                customer.User.status = (customer.User.status == "Locked") ? "Active" : "Locked";
-                db.SaveChanges();
+                var targetStatus = locked.Value ? "Locked" : "Active";
+                var expectedStatus = locked.Value ? "Active" : "Locked";
+                var changed = db.Database.ExecuteSqlCommand(
+                    "UPDATE dbo.Users SET status = @p0 WHERE user_id = @p1 AND role_id = 'R03' AND status = @p2",
+                    targetStatus, customer.user_id, expectedStatus);
+                if (changed != 1)
+                    return Json(new { success = false, message = "Trạng thái tài khoản đã thay đổi hoặc không hỗ trợ thao tác này. Vui lòng tải lại trang." });
 
-                string msg = (customer.User.status == "Locked") ? "Đã khóa tài khoản khách hàng!" : "Đã mở khóa tài khoản khách hàng!";
-                return Json(new { success = true, message = msg, status = customer.User.status });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = ex.Message });
-            }
-        }
+                if (!locked.Value)
+                    return Json(new { success = true, message = "Đã mở khóa tài khoản khách hàng." });
 
-        private static bool idMatch(string colId, string targetId)
-        {
-            return colId != null && colId.Trim() == targetId;
-        }
-
-        // 8. TẶNG VOUCHER VÀO VÍ KHÁCH HÀNG
-        [HttpPost]
-        public JsonResult GiftVoucher(string customerId, string voucherId)
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(customerId) || string.IsNullOrEmpty(voucherId))
-                    return Json(new { success = false, message = "Thiếu thông tin khách hàng hoặc mã voucher." });
-
-                customerId = customerId.Trim();
-                voucherId = voucherId.Trim();
-
-                var customer = db.Customers.Include(c => c.User).FirstOrDefault(c => c.customer_id == customerId);
-                var voucher = db.Vouchers.Find(voucherId);
-                if (customer == null || voucher == null)
-                    return Json(new { success = false, message = "Không tìm thấy khách hàng hoặc mã ưu đãi." });
-
-                // Tạo mã khóa chính CustomerVouchers: "CV" + 8 ký tự = đúng chuẩn NCHAR(10)
-                string newCvId = "CV" + Guid.NewGuid().ToString("N").Substring(0, 8).ToUpper();
-
-                var cv = new CustomerVoucher
+                var emailError = AccountEmail.SendLockNotice(customer.User.email, customer.User.full_name);
+                return Json(new
                 {
-                    customer_voucher_id = newCvId,
-                    customer_id = customerId,
-                    voucher_id = voucherId,
-                    used_at = null,
-                    status = "Unused"
-                };
-
-                db.CustomerVouchers.Add(cv);
-                if (customer.User?.role_id?.Trim() == "R03")
-                    NotificationService.Add(db, customer.user_id, "Bạn được tặng ưu đãi",
-                        $"LumiTea đã tặng bạn mã {voucher.code}. Ưu đãi áp dụng từ {voucher.start_date:dd/MM/yyyy} đến {voucher.end_date:dd/MM/yyyy}.",
-                        "PROMOTION", voucherId, "Voucher");
-                db.SaveChanges();
-
-                return Json(new { success = true, message = "Đã gửi tặng voucher vào ví khách hàng thành công!" });
+                    success = true, emailSent = emailError == null,
+                    message = "Đã khóa tài khoản khách hàng. " +
+                        (emailError ?? "Đã gửi email thông báo đến địa chỉ đăng nhập.")
+                });
             }
-            catch (Exception ex)
+            catch (System.Data.SqlClient.SqlException)
             {
-                return Json(new { success = false, message = ex.Message });
+                return Json(new { success = false, message = "Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại." });
             }
         }
 

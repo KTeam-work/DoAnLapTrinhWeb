@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Chỉnh sửa danh mục";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
 }
@@ -141,7 +141,7 @@
                         <textarea id="categoryDescription"
                                   class="form-control"
                                   rows="5"
-                                  maxlength="500"
+                                  maxlength="255"
                                   placeholder="Nhập mô tả cho danh mục..."></textarea>
 
                     </div>
@@ -183,12 +183,16 @@
 
                     <button type="button"
                             id="btnDelete"
-                            class="btn btn-outline-danger px-4">
+                            class="btn btn-outline-danger px-4" disabled="@(ViewBag.CanDelete == false)">
 
                         <i class="bi bi-trash3 me-1"></i>
                         Xóa danh mục
 
                     </button>
+                    @if (ViewBag.CanDelete == false)
+                    {
+                        <span class="small text-muted">Danh mục còn sản phẩm nên không thể xóa.</span>
+                    }
 
 
                     <!-- RIGHT -->
@@ -280,14 +284,14 @@
             let result = await response.json();
 
             if (result.success) {
-                alert("Lưu thay đổi thành công vào Database!");
+                await AppDialog.show("Đã lưu thay đổi.", "success");
                 window.location.href = '@Url.Action("Index", "Category")';
             } else {
-                alert(result.message || "Có lỗi xảy ra khi cập nhật.");
+                AppDialog.show(result.message || "Có lỗi xảy ra khi cập nhật.");
             }
         } catch (err) {
             console.error("Lỗi kết nối:", err);
-            alert("Không thể kết nối đến máy chủ.");
+            AppDialog.show("Không thể kết nối đến máy chủ.");
         }
     });
 
@@ -298,7 +302,7 @@
         const categoryId = document.getElementById("categoryId").value.trim();
         const categoryName = document.getElementById("categoryName").value;
 
-        const confirmed = confirm(`Bạn có chắc chắn muốn xóa danh mục "${categoryName}" này không?\n\nThao tác này không thể hoàn tác.`);
+        const confirmed = await AppDialog.confirm(`Bạn có chắc chắn muốn xóa danh mục "${categoryName}" này không?\n\nThao tác này không thể hoàn tác.`);
         if (!confirmed) {
             return;
         }
@@ -318,14 +322,14 @@
             let result = await response.json();
 
             if (result.success) {
-                alert("Xóa danh mục thành công!");
+                await AppDialog.show("Xóa danh mục thành công!", "success");
                 window.location.href = '@Url.Action("Index", "Category")';
             } else {
-                alert(result.message || "Không thể xóa danh mục này.");
+                AppDialog.show(result.message || "Không thể xóa danh mục này.");
             }
         } catch (err) {
             console.error("Lỗi kết nối:", err);
-            alert("Không thể kết nối đến máy chủ để xóa.");
+            AppDialog.show("Không thể kết nối đến máy chủ để xóa.");
         }
     });
 </script>

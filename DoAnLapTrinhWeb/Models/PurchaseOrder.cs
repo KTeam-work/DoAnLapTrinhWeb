@@ -22,6 +22,7 @@ namespace DoAnLapTrinhWeb.Models
     
         public string po_id { get; set; }
         public string supplier_id { get; set; }
+        public int? warehouse_id { get; set; }
         public string user_id { get; set; }
         public decimal total_amount { get; set; }
         public string status { get; set; }

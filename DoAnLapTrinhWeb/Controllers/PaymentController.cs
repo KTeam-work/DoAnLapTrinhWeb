@@ -57,8 +57,17 @@ namespace DoAnLapTrinhWeb.Controllers
             string secret = ConfigurationManager.AppSettings["vnp_HashSecret"];
             Payment payment;
             string reference;
+            DateTime issuedAtUtc;
             using (var transaction = db.Database.BeginTransaction())
             {
+                try
+                {
+                    WarehouseStockService.LockOrderStock(db);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return ReturnFromUnavailableCheckout(orderId, ex.Message);
+                }
                 var order = OrderRules.LockOrder(db, orderId);
                 payment = order == null ? null : db.Payments.FirstOrDefault(p => p.order_id == order.order_id &&
                     p.payment_method == "VNPay");
@@ -70,6 +79,17 @@ namespace DoAnLapTrinhWeb.Controllers
                     !Uri.TryCreate(returnUrl, UriKind.Absolute, out _) || string.IsNullOrWhiteSpace(merchant) ||
                     string.IsNullOrWhiteSpace(secret))
                     return new HttpStatusCodeResult(503, "VNPay is unavailable");
+
+                try
+                {
+                    issuedAtUtc = DateTime.UtcNow;
+                    issuedAtUtc = issuedAtUtc.AddTicks(-(issuedAtUtc.Ticks % TimeSpan.TicksPerSecond));
+                    OrderRules.ReserveIngredients(db, order, issuedAtUtc.AddMinutes(OrderRules.VnPayHoldMinutes));
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return ReturnFromUnavailableCheckout(orderId, ex.Message);
+                }
 
                 orderId = order.order_id.Trim();
                 reference = orderId + Guid.NewGuid().ToString("N").Substring(0, 12).ToUpperInvariant();
@@ -84,9 +104,9 @@ namespace DoAnLapTrinhWeb.Controllers
             vnpay.AddRequestData("vnp_Command", "pay");
             vnpay.AddRequestData("vnp_TmnCode", merchant);
             vnpay.AddRequestData("vnp_Amount", ((long)(payment.amount * 100m)).ToString(CultureInfo.InvariantCulture));
-            var vietnamTime = DateTime.UtcNow.AddHours(7);
+            var vietnamTime = issuedAtUtc.AddHours(7);
             vnpay.AddRequestData("vnp_CreateDate", vietnamTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
-            vnpay.AddRequestData("vnp_ExpireDate", vietnamTime.AddMinutes(15).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
+            vnpay.AddRequestData("vnp_ExpireDate", vietnamTime.AddMinutes(OrderRules.VnPayHoldMinutes).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
             vnpay.AddRequestData("vnp_CurrCode", "VND");
             var ip = Request.UserHostAddress;
             vnpay.AddRequestData("vnp_IpAddr", string.IsNullOrEmpty(ip) || ip == "::1" ? "127.0.0.1" : ip);
@@ -96,6 +116,14 @@ namespace DoAnLapTrinhWeb.Controllers
             vnpay.AddRequestData("vnp_ReturnUrl", returnUrl);
             vnpay.AddRequestData("vnp_TxnRef", reference);
             return Redirect(vnpay.CreateRequestUrl(gateway, secret));
+        }
+
+        private ActionResult ReturnFromUnavailableCheckout(string orderId, string message)
+        {
+            TempData["ErrorMessage"] = message;
+            return new CartService().GetCart().Count > 0
+                ? RedirectToAction("Checkout", "Order")
+                : RedirectToAction("Result", new { orderId });
         }
 
         [HttpGet]
@@ -147,6 +175,7 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 using (var transaction = db.Database.BeginTransaction())
                 {
+                    WarehouseStockService.LockOrderStock(db);
                     var order = OrderRules.LockOrder(db, payload.OrderId);
                     var payment = order == null ? null : db.Payments.FirstOrDefault(p => p.order_id == order.order_id &&
                         p.payment_method == "VNPay");
@@ -172,19 +201,24 @@ namespace DoAnLapTrinhWeb.Controllers
                             "SELECT COUNT(*) FROM dbo.Payments WITH (UPDLOCK, HOLDLOCK) WHERE transaction_code = @p0", code).Single();
                         if (existing > 0) return Acknowledge("02", "Transaction already recorded");
 
+                        if (order.status == "Pending")
+                        {
+                            try
+                            {
+                                OrderRules.ReserveIngredients(db, order);
+                                order.status = "Confirmed";
+                                OrderRules.RecordStatus(db, order, "Pending", null);
+                                confirmed = true;
+                            }
+                            catch (InvalidOperationException)
+                            {
+                                OrderRules.CancelUnpaidVnPay(db, order, payment, null);
+                            }
+                        }
+                        needsReconciliation = order.status == "Cancelled";
                         payment.payment_status = "Paid";
                         payment.transaction_code = code;
                         payment.paid_at = DateTime.Now;
-                        if (order.status == "Pending")
-                        {
-                            order.status = "Confirmed";
-                            OrderRules.RecordStatus(db, order, "Pending", null);
-                            confirmed = true;
-                        }
-                        else if (order.status == "Cancelled")
-                        {
-                            needsReconciliation = true;
-                        }
                     }
                     else if (payload.Cancelled)
                     {
@@ -193,6 +227,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     else if (payment.payment_status == "Pending")
                     {
                         payment.payment_status = "Failed";
+                        OrderRules.ReleaseStockReservation(db, order.order_id);
                     }
 
                     db.SaveChanges();

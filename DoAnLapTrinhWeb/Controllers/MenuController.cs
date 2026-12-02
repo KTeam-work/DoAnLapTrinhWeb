@@ -5,6 +5,7 @@ using System.Data.Entity.Infrastructure;
 using System.Linq;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -31,7 +32,7 @@ namespace DoAnLapTrinhWeb.Controllers
             }
 
             var products = db.Products.Where(p => p.Category.status == "Active").ToList();
-
+            ViewBag.InStockProducts = InStockProducts(products);
             return View(products);
         }
 
@@ -52,7 +53,16 @@ namespace DoAnLapTrinhWeb.Controllers
                 .ToList();
 
             ViewBag.ShowFavorites = true;
+            ViewBag.InStockProducts = InStockProducts(products);
             return View("Index", products);
+        }
+
+        private HashSet<string> InStockProducts(IEnumerable<Product> products)
+        {
+            var productIds = products.Where(p => p.status == "Available").Select(p => p.product_id).ToArray();
+            var sizes = db.ProductSizes.AsNoTracking().Where(s => productIds.Contains(s.product_id) && s.status == "Active").ToList();
+            return new HashSet<string>(OrderRules.AvailableMenuSizes(db, sizes, WarehouseStockService.GetSellableIssueStock(db))
+                .Select(s => s.product_id.Trim()), StringComparer.OrdinalIgnoreCase);
         }
 
         [HttpPost]
@@ -121,27 +131,22 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             try
             {
-                var product = db.Products.FirstOrDefault(p => p.product_id == id && p.status == "Available");
+                var product = db.Products.FirstOrDefault(p => p.product_id == id && p.status == "Available" && p.Category.status == "Active");
                 if (product == null)
                 {
                     return Json(new { success = false, message = "Không tìm thấy sản phẩm" }, JsonRequestBehavior.AllowGet);
                 }
 
-                var sizes = db.ProductSizes
-                              .Where(s => s.product_id == id && s.status == "Active")
-                              .Select(s => new {
-                                  SizeId = s.size_id,
-                                  SizeName = s.size_name,
-                                  PriceAdd = s.price_add
-                              }).ToList();
+                var stock = WarehouseStockService.GetSellableIssueStock(db);
+                var sizes = db.ProductSizes.AsNoTracking().Where(s => s.product_id == id && s.status == "Active").ToList();
+                var availableSizes = new HashSet<string>(OrderRules.AvailableMenuSizes(db, sizes, stock).Select(s => s.size_id));
 
                 var toppings = db.ProductToppings
-                                 .Where(pt => pt.product_id == id && pt.is_allowed == true && pt.Topping.status == "Active")
-                                 .Select(pt => new {
-                                     ToppingId = pt.topping_id,
-                                     ToppingName = pt.Topping.name,
-                                     Price = pt.Topping.price
-                                 }).ToList();
+                    .Where(pt => pt.product_id == id && pt.is_allowed && pt.Topping.status == "Active")
+                    .Select(pt => pt.Topping).ToList();
+                var ingredientIds = toppings.Where(t => t.ingredient_id != null).Select(t => t.ingredient_id).Distinct().ToArray();
+                var ingredients = db.Ingredients.Where(i => ingredientIds.Contains(i.ingredient_id)).ToList()
+                    .ToDictionary(i => i.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
 
                 return Json(new
                 {
@@ -153,8 +158,18 @@ namespace DoAnLapTrinhWeb.Controllers
                         Name = product.name,
                         BasePrice = product.base_price,
                         ImageUrl = product.image_url,
-                        Sizes = sizes,
-                        Toppings = toppings
+                        Sizes = sizes.Select(s => new
+                        {
+                            SizeId = s.size_id.Trim(), SizeName = s.size_name, PriceAdd = s.price_add,
+                            Available = availableSizes.Contains(s.size_id)
+                        }).ToList(),
+                        Toppings = toppings.Select(t => new
+                        {
+                            ToppingId = t.topping_id.Trim(), ToppingName = t.name, Price = t.price,
+                            Available = t.ingredient_id == null ||
+                                (ingredients.TryGetValue(t.ingredient_id.Trim(), out var ingredient) &&
+                                 OrderRules.HasIssueStock(stock, ingredient, t.ingredient_quantity.GetValueOrDefault()))
+                        }).ToList()
                     }
                 }, JsonRequestBehavior.AllowGet);
             }

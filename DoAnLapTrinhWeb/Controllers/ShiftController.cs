@@ -50,8 +50,9 @@ namespace DoAnLapTrinhWeb.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult CheckIn(string staffShiftId)
         {
+            var now = DateTime.Now;
+            var today = now.Date;
             var userId = RequestAccess.UserId(Session);
-            var today = DateTime.Today;
             var shift = FindShift(staffShiftId, userId, today);
             if (shift == null || shift.work_date.Date != today)
             {
@@ -59,11 +60,28 @@ namespace DoAnLapTrinhWeb.Controllers
                 return RedirectToAction("Index");
             }
 
-            var now = DateTime.Now;
+            var shiftDefinition = db.Shifts.Find(shift.shift_id.Trim());
+            if (shiftDefinition == null)
+            {
+                TempData["Error"] = "Không tìm thấy thông tin ca làm.";
+                return RedirectToAction("Index");
+            }
+
+            var earliestCheckIn = shiftDefinition.start_time - TimeSpan.FromMinutes(15);
+            if (now.TimeOfDay < earliestCheckIn || now.TimeOfDay > shiftDefinition.end_time)
+            {
+                TempData["Error"] = "Chỉ được vào ca từ 15 phút trước giờ bắt đầu đến giờ kết thúc ca.";
+                return RedirectToAction("Index");
+            }
+
+            bool isLate = now.TimeOfDay >= shiftDefinition.start_time + TimeSpan.FromMinutes(5);
             int updated = db.Database.ExecuteSqlCommand(
                 "UPDATE dbo.StaffShifts SET check_in = @p0 WHERE staff_shift_id = @p1 AND work_date = @p2 AND check_in IS NULL AND check_out IS NULL",
                 now, shift.staff_shift_id, today);
-            if (updated == 1) TempData["Success"] = $"Vào ca thành công lúc {now:HH:mm:ss}.";
+            if (updated == 1)
+                TempData["Success"] = isLate
+                    ? $"Bạn đã vào ca trễ lúc {now:HH:mm:ss}."
+                    : $"Vào ca thành công lúc {now:HH:mm:ss}.";
             else TempData["Error"] = "Ca này đã được chấm công hoặc đã thay đổi.";
             return RedirectToAction("Index");
         }
@@ -152,7 +170,7 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.WeekOffset = (monday - WeekStart(DateTime.Today)).Days / 7;
             ViewBag.IsPublished = isAdmin && IsPublished(monday);
             ViewBag.Shifts = db.Shifts.OrderBy(s => s.start_time).ToList();
-            ViewBag.Users = isAdmin ? db.Users.Where(u => u.status == "Active" && (u.role_id == "R01" || u.role_id == "R02"))
+            ViewBag.Users = isAdmin ? db.Users.Where(u => u.status == "Active" && u.role_id == "R02")
                 .Include(u => u.Role).ToList() : new List<User>();
 
             return View(shiftsInWeek);
@@ -171,6 +189,8 @@ namespace DoAnLapTrinhWeb.Controllers
             }
 
             var nextMonday = monday.AddDays(7);
+            List<StaffShift> publishedShifts = null;
+            int publishedEmployeeCount = 0;
             using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
             {
                 if (IsPublished(monday))
@@ -179,9 +199,15 @@ namespace DoAnLapTrinhWeb.Controllers
                     return WeekSchedule(monday);
                 }
 
-                var assignments = db.StaffShifts.Where(s => s.work_date >= monday && s.work_date < nextMonday &&
-                    s.User.status == "Active" && s.User.role_id == "R02")
-                    .GroupBy(s => s.user_id).Select(g => new { UserId = g.Key, ShiftCount = g.Count() }).ToList();
+                publishedShifts = db.StaffShifts
+                    .Include(s => s.User)
+                    .Include(s => s.Shift)
+                    .Where(s => s.work_date >= monday && s.work_date < nextMonday &&
+                        s.User.status == "Active" && s.User.role_id == "R02")
+                    .OrderBy(s => s.work_date)
+                    .ThenBy(s => s.Shift.start_time)
+                    .ToList();
+                var assignments = publishedShifts.GroupBy(s => s.user_id).ToList();
                 if (assignments.Count == 0)
                 {
                     TempData["Error"] = "Tuần này chưa có ca cho nhân viên.";
@@ -189,14 +215,21 @@ namespace DoAnLapTrinhWeb.Controllers
                 }
 
                 foreach (var assignment in assignments)
-                    NotificationService.Add(db, assignment.UserId, NotificationService.PublishedWeekTitle,
-                        $"Bạn có {assignment.ShiftCount} ca trong tuần {monday:dd/MM/yyyy}–{nextMonday.AddDays(-1):dd/MM/yyyy}.",
+                    NotificationService.Add(db, assignment.Key, NotificationService.PublishedWeekTitle,
+                        $"Bạn có {assignment.Count()} ca trong tuần {monday:dd/MM/yyyy}–{nextMonday.AddDays(-1):dd/MM/yyyy}.",
                         "SYSTEM", WeekReference(monday), NotificationService.ShiftWeekReference);
 
                 db.SaveChanges();
                 transaction.Commit();
-                TempData["Success"] = $"Đã công bố lịch tuần cho {assignments.Count} nhân viên.";
+                publishedEmployeeCount = assignments.Count;
             }
+
+            var emailError = ShiftEmail.QueuePublishedWeek(monday, publishedShifts);
+            TempData["Success"] = $"Đã công bố lịch tuần cho {publishedEmployeeCount} nhân viên.";
+            if (emailError == null)
+                TempData["Success"] += " Email lịch đã được xếp gửi.";
+            else
+                TempData["Error"] = $"Lịch đã công bố nhưng chưa gửi được email: {emailError}";
             return WeekSchedule(monday);
         }
 
@@ -204,8 +237,9 @@ namespace DoAnLapTrinhWeb.Controllers
         [ValidateAntiForgeryToken]
         public ActionResult AssignShift(string UserId, string ShiftId, DateTime? WorkDate)
         {
+            var now = DateTime.Now;
             if (string.IsNullOrWhiteSpace(UserId) || string.IsNullOrWhiteSpace(ShiftId) ||
-                !WorkDate.HasValue || WorkDate.Value.Date < DateTime.Today)
+                !WorkDate.HasValue || WorkDate.Value.Date < now.Date)
             {
                 TempData["Error"] = "Chọn nhân viên, ca và ngày làm việc hợp lệ.";
                 return RedirectToAction("Schedule");
@@ -218,10 +252,13 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 try
                 {
+                    if (!db.Users.Any(u => u.user_id == UserId && u.status == "Active" && u.role_id == "R02"))
+                        throw new InvalidOperationException("Chỉ có thể phân ca cho nhân viên đang hoạt động.");
                     var shift = db.Shifts.Find(ShiftId);
-                    if (!db.Users.Any(u => u.user_id == UserId && u.status == "Active" &&
-                        (u.role_id == "R01" || u.role_id == "R02")) || shift == null)
-                        throw new InvalidOperationException("Nhân viên hoặc ca làm không hợp lệ.");
+                    if (shift == null)
+                        throw new InvalidOperationException("Ca làm không hợp lệ.");
+                    if (workDate == now.Date && shift.start_time <= now.TimeOfDay)
+                        throw new InvalidOperationException("Không thể phân ca trong ngày vì ca đã bắt đầu. Hãy chọn ca khác hoặc ngày khác.");
                     if (db.StaffShifts.Any(s => s.user_id == UserId && s.work_date == workDate))
                         throw new InvalidOperationException("Nhân viên đã có ca trực trong ngày này.");
 
@@ -250,13 +287,18 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
             {
-                var assignment = db.StaffShifts.SingleOrDefault(s => s.staff_shift_id == id);
+                var assignment = db.StaffShifts.Include(s => s.User).SingleOrDefault(s => s.staff_shift_id == id);
                 var replacement = string.IsNullOrWhiteSpace(shiftId) ? null : db.Shifts.Find(shiftId.Trim());
                 if (assignment == null || replacement == null || assignment.work_date.Date < DateTime.Today ||
                     assignment.check_in.HasValue || assignment.check_out.HasValue)
                 {
                     TempData["Error"] = "Ca không tồn tại, đã qua hoặc đã chấm công.";
                     return assignment == null ? RedirectToAction("Schedule") : WeekSchedule(assignment.work_date);
+                }
+                if (assignment.User?.role_id?.Trim() != "R02")
+                {
+                    TempData["Error"] = "Chỉ có thể đổi ca cho nhân viên.";
+                    return WeekSchedule(assignment.work_date);
                 }
 
                 if (assignment.shift_id.Trim() != replacement.shift_id.Trim())

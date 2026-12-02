@@ -94,17 +94,8 @@
     outline-offset: 2px;
 }
 
-.order-payment-note,
-.order-action-error {
-    white-space: normal;
-}
-
 .order-payment-note {
+    white-space: normal;
     max-width: 12rem;
     margin-top: .3rem;
-}
-
-.order-action-error {
-    max-width: 12rem;
-    margin-inline: auto;
 }

@@ -607,11 +607,10 @@
    ========================================================= */
 
 .topping-card {
-    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    transition: box-shadow .2s ease, border-color .2s ease;
 }
 
     .topping-card:hover {
-        transform: translateY(-4px);
         border-color: #cfded8 !important;
         box-shadow: 0 14px 30px rgba(33, 52, 48, .10) !important;
     }
@@ -645,16 +644,6 @@
     .topping-card:hover .product-price {
         transform: translateX(2px);
     }
-
-    .topping-card .btn-filter,
-    .topping-card .action-btn {
-        transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
-    }
-
-        .topping-card .btn-filter:hover,
-        .topping-card .action-btn:hover {
-            transform: translateY(-1px);
-        }
 
 /* =========================================================
    10. SIZE TOOLBAR - TÌM KIẾM VÀ THỐNG KÊ

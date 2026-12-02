@@ -1,8 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Data.Entity.Infrastructure;
+using System.Data.SqlClient;
+using System.Data.SqlTypes;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
@@ -28,65 +33,77 @@ namespace DoAnLapTrinhWeb.Controllers
 
         // 2. TẠO MÃ GIẢM GIÁ MỚI (GỌI TỪ MODAL AJAX)
         [HttpPost]
-        public JsonResult Create(string code, string type, decimal value, decimal min_order_amount, DateTime start_date, DateTime end_date)
+        [ValidateAntiForgeryToken]
+        public JsonResult Create(string code, string type, decimal? value, decimal? min_order_amount, DateTime? start_date, DateTime? end_date)
         {
+            code = code?.Trim();
+            var minimum = min_order_amount.GetValueOrDefault();
+            var error = ValidateCreation(code, type, value, minimum, start_date, end_date);
+            if (error != null) return Json(new { success = false, message = error });
+            code = code.ToUpperInvariant();
+
+            Voucher voucher;
+            string[] emailAddresses;
+            int recipientCount;
             try
             {
-                if (string.IsNullOrWhiteSpace(code))
+                using (var transaction = db.Database.BeginTransaction())
                 {
-                    return Json(new { success = false, message = "Vui lòng nhập mã Voucher!" });
+                    var voucherId = GenerateNextVoucherId();
+                    if (db.Vouchers.Any(v => v.code == code))
+                        return Json(new { success = false, message = "Mã voucher này đã tồn tại." });
+                    if (voucherId == null)
+                        return Json(new { success = false, message = "Đã hết mã voucher trong dãy VOU." });
+
+                    voucher = new Voucher
+                    {
+                        voucher_id = voucherId, code = code, type = type, value = value.Value,
+                        min_order_amount = minimum, start_date = start_date.Value, end_date = end_date.Value,
+                        status = "Active"
+                    };
+                    db.Vouchers.Add(voucher);
+                    var recipients = db.Users.Where(u => u.role_id == "R03" && u.status == "Active")
+                        .Select(u => new { u.user_id, u.email }).ToList();
+                    foreach (var recipient in recipients)
+                        NotificationService.AddVoucherNotice(db, recipient.user_id, voucher);
+                    recipientCount = recipients.Count;
+                    emailAddresses = recipients.Select(recipient => recipient.email).ToArray();
+                    db.SaveChanges();
+                    transaction.Commit();
                 }
-
-                code = code.Trim().ToUpper();
-
-                // Kiểm tra trùng mã code
-                if (db.Vouchers.Any(v => v.code == code))
-                {
-                    return Json(new { success = false, message = "Mã voucher này đã tồn tại trong hệ thống!" });
-                }
-
-                // Kiểm tra ràng buộc ngày kết thúc phải lớn hơn ngày bắt đầu
-                if (end_date <= start_date)
-                {
-                    return Json(new { success = false, message = "Ngày kết thúc phải lớn hơn ngày bắt đầu!" });
-                }
-
-                // Kiểm tra ràng buộc giá trị giảm
-                if (value <= 0)
-                {
-                    return Json(new { success = false, message = "Giá trị giảm giá phải lớn hơn 0!" });
-                }
-
-                if (type == "Percent" && value > 100)
-                {
-                    return Json(new { success = false, message = "Giảm giá theo phần trăm không được vượt quá 100%!" });
-                }
-
-                // Tự sinh mã voucher_id tăng dần: VOU01, VOU02...
-                string voucherId = GenerateNextVoucherId();
-
-                var voucher = new Voucher
-                {
-                    voucher_id = voucherId,
-                    code = code,
-                    type = type, // 'Percent' hoặc 'Fixed'
-                    value = value,
-                    min_order_amount = min_order_amount,
-                    start_date = start_date,
-                    end_date = end_date,
-                    status = "Active"
-                };
-
-                db.Vouchers.Add(voucher);
-                db.SaveChanges();
-
-                return Json(new { success = true, message = "Tạo mã khuyến mãi mới thành công!" });
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is DbUpdateException || ex is SqlException)
             {
-                var inner = ex.InnerException?.InnerException?.Message ?? ex.Message;
-                return Json(new { success = false, message = "Lỗi khi tạo voucher: " + inner });
+                return Json(new { success = false, message = "Không thể tạo voucher. Vui lòng kiểm tra mã và thử lại." });
             }
+
+            var emailResult = VoucherEmail.QueueAnnouncement(emailAddresses, voucher);
+            return Json(new { success = true, message = $"Đã tạo voucher và gửi thông báo chuông cho {recipientCount} khách hàng. {emailResult}" });
+        }
+
+        private string ValidateCreation(string code, string type, decimal? value, decimal minimum, DateTime? start, DateTime? end)
+        {
+            if (string.IsNullOrEmpty(code)) return "Vui lòng nhập mã voucher.";
+            if (!Regex.IsMatch(code, @"\A[A-Za-z0-9_\-]{1,30}\z"))
+                return "Mã voucher tối đa 30 ký tự, chỉ gồm chữ cái không dấu, chữ số, dấu gạch ngang hoặc gạch dưới.";
+            if (type != "Percent" && type != "Fixed") return "Vui lòng chọn loại giảm giá hợp lệ.";
+            if (!ModelState.IsValidField("value") || !value.HasValue || value.Value <= 0)
+                return "Giá trị giảm phải lớn hơn 0.";
+            if (type == "Percent" && (value.Value > 100 || !OrderRules.ValidPrice(value.Value)))
+                return "Mức giảm phải lớn hơn 0%, tối đa 100% và có tối đa hai chữ số thập phân.";
+            if (type == "Fixed" && (!OrderRules.ValidPrice(value.Value) || value.Value != decimal.Truncate(value.Value)))
+                return "Tiền giảm phải là số đồng nguyên từ 1 đến 9.999.999.999.";
+            if (!ModelState.IsValidField("min_order_amount") || !OrderRules.ValidPrice(minimum) || minimum != decimal.Truncate(minimum))
+                return "Đơn hàng tối thiểu phải là số đồng nguyên từ 0 đến 9.999.999.999.";
+            if (type == "Fixed" && minimum > 0 && value.Value > minimum)
+                return "Tiền giảm cố định không được vượt mức đơn hàng tối thiểu đã đặt.";
+            if (!ModelState.IsValidField("start_date") || !start.HasValue || start.Value < SqlDateTime.MinValue.Value || start.Value > SqlDateTime.MaxValue.Value)
+                return "Vui lòng chọn ngày giờ bắt đầu hợp lệ.";
+            if (!ModelState.IsValidField("end_date") || !end.HasValue || end.Value < SqlDateTime.MinValue.Value || end.Value > SqlDateTime.MaxValue.Value)
+                return "Vui lòng chọn ngày giờ kết thúc hợp lệ.";
+            if (end.Value <= start.Value) return "Ngày giờ kết thúc phải sau ngày giờ bắt đầu.";
+            if (end.Value <= DateTime.Now) return "Ngày giờ kết thúc phải ở tương lai.";
+            return null;
         }
 
         // 3. TẠM DỪNG / KÍCH HOẠT LẠI MÃ
@@ -148,7 +165,7 @@ namespace DoAnLapTrinhWeb.Controllers
         // HÀM TỰ SINH MÃ VOUCHER: VOU01, VOU02...
         private string GenerateNextVoucherId()
         {
-            var existingIds = db.Vouchers.Select(v => v.voucher_id).ToList();
+            var existingIds = db.Database.SqlQuery<string>("SELECT voucher_id FROM dbo.Vouchers WITH (UPDLOCK, HOLDLOCK)").ToList();
             int max = 0;
             foreach (var raw in existingIds)
             {
@@ -162,7 +179,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     }
                 }
             }
-            return "VOU" + (max + 1).ToString("D2");
+            return max < 9999999 ? "VOU" + (max + 1).ToString("D2") : null;
         }
 
         protected override void Dispose(bool disposing)

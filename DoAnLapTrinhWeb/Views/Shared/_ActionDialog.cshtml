@@ -1,0 +1,69 @@
+<style>
+    .action-dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid var(--brand-border); border-radius: 1rem; padding: 1.5rem; color: var(--brand-ink); background: #fff; box-shadow: 0 18px 50px #161e2f33; }
+    .action-dialog::backdrop { background: #161e2f66; }
+    .action-dialog-icon { color: var(--brand-accent-text); font-size: 1.75rem; }
+    .action-dialog[data-kind="success"] .action-dialog-icon { color: var(--bs-success); }
+    .action-dialog p { overflow-wrap: anywhere; white-space: pre-line; }
+    .action-dialog .btn-primary { --bs-btn-bg: var(--brand-accent-text); --bs-btn-border-color: var(--brand-accent-text); --bs-btn-hover-bg: var(--brand-wine); --bs-btn-hover-border-color: var(--brand-wine); }
+    .action-dialog [hidden] { display: none !important; }
+</style>
+
+<dialog id="appActionDialog" class="action-dialog" aria-labelledby="appActionTitle" aria-describedby="appActionMessage">
+    <form method="dialog" class="text-center">
+        <i id="appActionIcon" class="bi action-dialog-icon" aria-hidden="true"></i>
+        <h2 id="appActionTitle" class="h5 fw-bold mt-2"></h2>
+        <p id="appActionMessage" class="text-muted mb-4"></p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            <button type="submit" id="appActionCancel" class="btn btn-outline-secondary px-4" value="cancel" hidden>Hủy</button>
+            <button type="submit" id="appActionAccept" class="btn btn-primary px-4" value="accept">Đóng</button>
+        </div>
+    </form>
+</dialog>
+
+<script>
+    const AppDialog = (() => {
+        const dialog = document.getElementById('appActionDialog');
+        const title = document.getElementById('appActionTitle');
+        const message = document.getElementById('appActionMessage');
+        const icon = document.getElementById('appActionIcon');
+        const cancel = document.getElementById('appActionCancel');
+        const accept = document.getElementById('appActionAccept');
+        const host = dialog.parentElement;
+        let queue = Promise.resolve();
+
+        function open(text, kind) {
+            const isConfirm = kind === 'confirm';
+            const labels = { success: 'Thành công', error: 'Không thể thực hiện', info: 'Thông báo', confirm: 'Xác nhận thao tác' };
+            const icons = { success: 'bi-check-circle', error: 'bi-exclamation-circle', info: 'bi-info-circle', confirm: 'bi-question-circle' };
+
+            queue = queue.then(() => new Promise(resolve => {
+                dialog.dataset.kind = kind;
+                title.textContent = labels[kind];
+                message.textContent = text || 'Vui lòng thử lại.';
+                icon.className = 'bi action-dialog-icon ' + icons[kind];
+                cancel.hidden = !isConfirm;
+                accept.textContent = isConfirm ? 'Xác nhận' : 'Đóng';
+                dialog.returnValue = '';
+                const activeModal = document.querySelector('.modal.show');
+                if (activeModal) activeModal.append(dialog);
+
+                dialog.addEventListener('close', () => {
+                    if (activeModal) host.append(dialog);
+                    resolve(dialog.returnValue === 'accept');
+                }, { once: true });
+                dialog.showModal();
+                (isConfirm ? cancel : accept).focus();
+            }));
+            return queue;
+        }
+
+        return {
+            show: (text, kind = 'error') => open(text, kind),
+            confirm: text => open(text, 'confirm')
+        };
+    })();
+
+    document.querySelectorAll('[data-action-result]').forEach(result => {
+        if (result.dataset.message) AppDialog.show(result.dataset.message, result.dataset.actionResult);
+    });
+</script>

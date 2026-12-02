@@ -11,6 +11,10 @@
 <div class="container py-5">
     <div class="result-container">
         <div class="result-card">
+            @if (TempData["ErrorMessage"] is string errorMessage)
+            {
+                <span hidden data-action-result="error" data-message="@errorMessage"></span>
+            }
             @if (status == "Success")
             {
                 <h1 class="h4 fw-bold text-success">Đã xác nhận thanh toán</h1>

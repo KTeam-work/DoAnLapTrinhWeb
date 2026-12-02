@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Mvc;
 using System.Web.Script.Serialization;
@@ -103,7 +102,8 @@ namespace DoAnLapTrinhWeb.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult Register(string FullName, string Username, string Email, string Phone, string Password, string ConfirmPassword)
+        public ActionResult Register(string FullName, string Username, string Email, string Phone, string Password, string ConfirmPassword,
+            DateTime? Birthday = null)
         {
             FullName = FullName?.Trim();
             Username = Username?.Trim();
@@ -116,16 +116,22 @@ namespace DoAnLapTrinhWeb.Controllers
                 return View();
             }
 
-            string emailPattern = @"^[^@\s]+@[^@\s]+\.[^@\s]+$";
-            if (string.IsNullOrEmpty(Email) || Email.Length > 100 || !Regex.IsMatch(Email, emailPattern))
+            if (!AccountEmailAddress.IsValid(Email))
             {
-                ViewBag.Error = "Địa chỉ email không hợp lệ (ví dụ: ban@gmail.com).";
+                ViewBag.Error = AccountEmailAddress.FormatError;
                 return View();
             }
 
-            if (Phone != null && !Regex.IsMatch(Phone, @"\A\+?[0-9]{9,14}\z"))
+            if (Phone != null && !CustomerPhone.IsValid(Phone))
             {
-                ViewBag.Error = "Số điện thoại không hợp lệ.";
+                ViewBag.Error = CustomerPhone.FormatError;
+                return View();
+            }
+
+            if (!ModelState.IsValidField(nameof(Birthday)) || Birthday?.Date > DateTime.Today)
+            {
+                ModelState[nameof(Birthday)]?.Errors.Clear();
+                ModelState.AddModelError(nameof(Birthday), "Chọn ngày sinh hợp lệ và không sau hôm nay.");
                 return View();
             }
 
@@ -175,7 +181,7 @@ namespace DoAnLapTrinhWeb.Controllers
             db.Customers.Add(new Customer
             {
                 customer_id = OrderRules.NewId("CUS"), User = newUser, full_name = FullName,
-                email = Email, phone = Phone, created_at = DateTime.Now
+                email = Email, phone = Phone, birthday = Birthday?.Date, created_at = DateTime.Now
             });
             try
             {
@@ -209,7 +215,7 @@ namespace DoAnLapTrinhWeb.Controllers
 
             var apiKey = Environment.GetEnvironmentVariable("LUMITEA_RESEND_API_KEY");
             var sender = Environment.GetEnvironmentVariable("LUMITEA_RESET_SENDER");
-            var publicUrl = Environment.GetEnvironmentVariable("LUMITEA_PUBLIC_URL");
+            var publicUrl = AccountEmail.PublicUrl;
             if (string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(sender) ||
                 !Uri.TryCreate(publicUrl, UriKind.Absolute, out var site) || site.Scheme != Uri.UriSchemeHttps)
             {
@@ -260,8 +266,15 @@ namespace DoAnLapTrinhWeb.Controllers
         [HttpGet]
         public ActionResult ResetPassword(string token)
         {
-            if (!AccountPasswords.TryReadResetToken(token, out _, out _)) return new HttpStatusCodeResult(400);
+            if (!AccountPasswords.TryReadResetToken(token, out var userId, out var fingerprint))
+                return new HttpStatusCodeResult(400);
+
+            var stored = db.Users.Where(u => u.user_id == userId && u.status == "Active").Select(u => u.password).FirstOrDefault();
+            if (stored == null || AccountPasswords.Fingerprint(stored) != fingerprint)
+                return new HttpStatusCodeResult(400);
+
             ViewBag.ResetToken = token;
+            ViewBag.IsInvitation = AccountPasswords.IsInvitationPending(stored);
             return View();
         }
 
@@ -277,6 +290,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 return new HttpStatusCodeResult(400);
 
             ViewBag.ResetToken = token;
+            var isInvitation = AccountPasswords.IsInvitationPending(user.password);
+            ViewBag.IsInvitation = isInvitation;
             if (!AccountPasswords.MeetsPolicy(password) || password != confirmPassword)
             {
                 ModelState.AddModelError("", "Mật khẩu cần từ 8 đến 128 ký tự, có chữ hoa, chữ thường, số và ký tự đặc biệt. Hai mật khẩu phải khớp.");
@@ -290,7 +305,9 @@ namespace DoAnLapTrinhWeb.Controllers
 
             Session.Clear();
             Session.Abandon();
-            TempData["SuccessMessage"] = "Đã đặt lại mật khẩu. Vui lòng đăng nhập.";
+            TempData["SuccessMessage"] = isInvitation
+                ? "Đã đặt mật khẩu. Bạn có thể đăng nhập bằng tên đã gửi qua email."
+                : "Đã đặt lại mật khẩu. Vui lòng đăng nhập.";
             return RedirectToAction("Login");
         }
     }

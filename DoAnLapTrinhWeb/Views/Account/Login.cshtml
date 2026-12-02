@@ -5,16 +5,6 @@
 
 
 <style>
-    .tv1-success {
-        background-color: #d1e7dd;
-        color: #0f5132;
-        padding: 12px 16px;
-        border-radius: 10px;
-        font-size: 14px;
-        margin-bottom: 20px;
-        border: 1px solid #badbcc;
-    }
-
     .tv1-auth-container {
         display: flex;
         justify-content: center;
@@ -155,9 +145,7 @@
         <h2>Đăng nhập</h2>
         @if (TempData["SuccessMessage"] != null)
         {
-            <div class="tv1-success">
-                @TempData["SuccessMessage"]
-            </div>
+            <span hidden data-action-result="success" data-message="@TempData["SuccessMessage"]"></span>
         }
 
         @if (!ViewData.ModelState.IsValid)

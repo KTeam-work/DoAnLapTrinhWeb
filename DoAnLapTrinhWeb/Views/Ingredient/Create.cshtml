@@ -2,6 +2,7 @@
 
 @{
     ViewBag.Title = "Thêm Nguyên Liệu Mới";
+    var saveError = ViewData.ModelState[""]?.Errors.FirstOrDefault()?.ErrorMessage;
     string role = (Session["UserRole"]?.ToString() ?? "").Trim();
     if (role == "R01" || role.Equals("Admin", StringComparison.OrdinalIgnoreCase))
     {
@@ -86,11 +87,9 @@
             @Html.AntiForgeryToken()
 
             <div class="card-form p-4 mb-4">
-                @if (!ViewData.ModelState.IsValid)
+                @if (!string.IsNullOrEmpty(saveError))
                 {
-                    <div class="alert alert-danger py-2 px-3 small rounded-3 mb-4">
-                        @Html.ValidationSummary(false, "", new { @class = "text-danger mb-0" })
-                    </div>
+                    <span hidden data-action-result="error" data-message="@saveError"></span>
                 }
 
                 <div class="row g-3">
@@ -124,7 +123,7 @@
                                 @class = "form-control border-start-0 ps-0",
                                 placeholder = "VD: Trà Đen Phúc Long, Bột sữa B-One...",
                                 required = "required",
-                                maxlength = "150"
+                                maxlength = "100"
                             })
                         </div>
                         @Html.ValidationMessageFor(m => m.name, "", new { @class = "text-danger small" })
@@ -137,8 +136,14 @@
                         </label>
                         <div class="input-group">
                             <span class="input-group-text bg-light text-muted border-end-0"><i class="bi bi-calculator"></i></span>
-                            <!-- Đã bỏ value="@Model?.unit" để ô input trống và hiện placeholder -->
-                            <input list="unitSuggestions" name="unit" id="unit" class="form-control border-start-0 ps-0" placeholder="Chọn hoặc nhập ĐVT..." required />
+                            @Html.TextBoxFor(m => m.unit, new
+                            {
+                                list = "unitSuggestions",
+                                @class = "form-control border-start-0 ps-0",
+                                placeholder = "Chọn hoặc nhập ĐVT...",
+                                required = "required",
+                                maxlength = "20"
+                            })
                             <datalist id="unitSuggestions">
                                 <option value="g">Gam (g)</option>
                                 <option value="kg">Kilogam (kg)</option>
@@ -147,6 +152,7 @@
                                 <option value="hop">Hộp</option>
                                 <option value="chai">Chai</option>
                                 <option value="tui">Túi / Bịch</option>
+                                <option value="cái">Cái (ly, nắp, ống hút, muỗng)</option>
                             </datalist>
                         </div>
                         @Html.ValidationMessageFor(m => m.unit, "", new { @class = "text-danger small" })
@@ -170,7 +176,7 @@
                             })
                         </div>
                         @Html.ValidationMessageFor(m => m.quantity_in_stock, "", new { @class = "text-danger small" })
-                        <div class="form-text small">Số lượng thực tế khi kiểm kê đầu kỳ.</div>
+                        <div class="form-text small">Tồn khởi tạo được ghi vào kho xuất đã chọn.</div>
                     </div>
 
                     <!-- Định mức tối thiểu -->
@@ -197,12 +203,26 @@
 
                     <!-- Trạng thái -->
                     <div class="col-md-6">
+                        <label for="issue_warehouse_id" class="form-label">Kho xuất khi pha chế *</label>
+                        @Html.DropDownListFor(m => m.issue_warehouse_id, (SelectList)ViewBag.IssueWarehouses,
+                            "-- Chọn kho xuất --", new { @class = "form-select", required = "required" })
+                        @Html.ValidationMessageFor(m => m.issue_warehouse_id, "", new { @class = "text-danger small" })
+                    </div>
+                    <div class="col-md-6">
                         <label for="status" class="form-label">Trạng thái sử dụng</label>
                         <select name="status" id="status" class="form-select">
                             <option value="Active" @(Model?.status == "Active" || string.IsNullOrEmpty(Model?.status) ? "selected" : "")>Hoạt động (Đang áp dụng pha chế)</option>
                             <option value="Inactive" @(Model?.status == "Inactive" ? "selected" : "")>Tạm ngừng (Không hiển thị chọn công thức)</option>
                         </select>
                         @Html.ValidationMessageFor(m => m.status, "", new { @class = "text-danger small" })
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            @Html.CheckBoxFor(m => m.is_order_bag, new { @class = "form-check-input" })
+                            <label for="is_order_bag" class="form-check-label">Dùng làm túi đóng gói theo đơn</label>
+                        </div>
+                        <div class="form-text">Đơn online dùng một túi. Khi bán tại quầy, chọn Đóng chung 1 túi nếu có dùng.</div>
+                        @Html.ValidationMessageFor(m => m.is_order_bag, "", new { @class = "text-danger small" })
                     </div>
                 </div>
 

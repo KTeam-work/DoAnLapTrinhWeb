@@ -116,7 +116,8 @@ namespace DoAnLapTrinhWeb.Services
                 case "PRODUCT":
                     return action == "SUBMITREVIEW" ? "user" : action == "DETAILS" ? null : "admin";
                 case "CUSTOMER":
-                    return action == "INDEX" || action == "DETAILS" || action == "ADDCUSTOMER" || action == "UPDATEPROFILE" ? "staff" : "admin";
+                    return action == "INDEX" || action == "DETAILS" || action == "ADDCUSTOMER" ||
+                        action == "UPDATEPROFILE" || action == "SENDACCOUNTINVITATION" ? "staff" : "admin";
                 case "SHIFT":
                     return action == "ASSIGNSHIFT" || action == "DELETESHIFT" || action == "CHANGESHIFT" || action == "PUBLISHWEEK"
                         ? "admin" : "staff";

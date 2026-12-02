@@ -38,6 +38,7 @@ namespace DoAnLapTrinhWeb.Models
         public virtual DbSet<ProductReview> ProductReviews { get; set; }
         public virtual DbSet<Product> Products { get; set; }
         public virtual DbSet<ProductSize> ProductSizes { get; set; }
+        public virtual DbSet<SizeDefinition> SizeDefinitions { get; set; }
         public virtual DbSet<ProductTopping> ProductToppings { get; set; }
         public virtual DbSet<PurchaseOrderDetail> PurchaseOrderDetails { get; set; }
         public virtual DbSet<PurchaseOrder> PurchaseOrders { get; set; }
@@ -46,6 +47,7 @@ namespace DoAnLapTrinhWeb.Models
         public virtual DbSet<Shift> Shifts { get; set; }
         public virtual DbSet<StaffShift> StaffShifts { get; set; }
         public virtual DbSet<Supplier> Suppliers { get; set; }
+        public virtual DbSet<Warehouse> Warehouses { get; set; }
         public virtual DbSet<Topping> Toppings { get; set; }
         public virtual DbSet<User> Users { get; set; }
         public virtual DbSet<Voucher> Vouchers { get; set; }

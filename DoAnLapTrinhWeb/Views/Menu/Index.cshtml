@@ -7,6 +7,7 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
 
     var favoriteIds = ViewBag.FavoriteIds as HashSet<string>;
+    var inStockProducts = ViewBag.InStockProducts as HashSet<string>;
     var categories = ViewBag.Categories as IEnumerable<DoAnLapTrinhWeb.Models.Category>;
     var loginUrl = Url.Action("Login", "Account", new { returnUrl = Url.Action(showFavorites ? "Favorites" : "Index", "Menu") });
 }
@@ -38,7 +39,7 @@
     <div class="container py-4">
         @if (TempData["CartError"] != null)
         {
-            <p class="alert alert-warning">@TempData["CartError"]</p>
+            <span hidden data-action-result="error" data-message="@TempData["CartError"]"></span>
         }
         @if (canSaveFavorites)
         {
@@ -89,8 +90,9 @@
             {
                 foreach (var product in Model)
                 {
-                    var isAvailable = (product.status == "Available") && (!showFavorites || product.Category?.status == "Active");
                     var productId = product.product_id.Trim();
+                    var isAvailable = (inStockProducts?.Contains(productId) ?? false) &&
+                        (!showFavorites || product.Category?.status == "Active");
                     var isFavorite = showFavorites || (favoriteIds?.Contains(productId) ?? false);
                     var opacityStyle = isAvailable ? "" : "opacity: 0.6;";
                     var imageUrl = string.IsNullOrEmpty(product.image_url) ? "~/Assets/default.jpg" : product.image_url;
@@ -136,7 +138,7 @@
                                     }
                                     else
                                     {
-                                        <button class="btn btn-secondary px-3" disabled>
+                                        <button type="button" class="btn btn-secondary px-3" aria-label="Hết hàng" disabled>
                                             <i class="fa-solid fa-ban"></i>
                                         </button>
                                     }
@@ -195,7 +197,7 @@
                     </div>
 
                     <div class="modal-footer border-0 p-3 bg-white">
-                        <button type="submit" class="btn btn-menu-order w-100 py-2 fs-5">
+                        <button id="modalAddToCart" type="submit" class="btn btn-menu-order w-100 py-2 fs-5" disabled>
                             Thêm vào giỏ hàng
                         </button>
                     </div>
@@ -308,11 +310,13 @@
                 $('#modalTitle').text('Đang tải...');
                 $('#modalSizeContainer').html('');
                 $('#modalToppingContainer').html('');
+                $('#modalAddToCart').prop('disabled', true);
 
                 // Gọi AJAX đến hàm GetProductDetails trong MenuController
                 $.ajax({
                     url: '/Menu/GetProductDetails',
                     type: 'GET',
+                    cache: false,
                     data: { id: productId },
                     success: function (response) {
                         if (response.success) {
@@ -325,19 +329,23 @@
 
                             // Render danh sách Size
                             var sizeHtml = '';
+                            var hasAvailableSize = false;
                             $.each(data.Sizes, function (index, size) {
-                                var isChecked = (index === 0) ? 'checked' : ''; // Tự động check size đầu tiên
+                                var selection = size.Available ? (hasAvailableSize ? '' : 'checked') : 'disabled';
+                                hasAvailableSize = hasAvailableSize || size.Available;
+                                var status = size.Available ? `+ ${size.PriceAdd.toLocaleString('vi-VN')} đ` : 'Hết hàng';
                                 sizeHtml += `
                                             <label class="d-flex justify-content-between align-items-center p-3 bg-white rounded-3 border shadow-sm cursor-pointer size-label">
                                                 <div class="form-check m-0">
-                                                    <input class="form-check-input calc-trigger" type="radio" name="SizeId" value="${size.SizeId}" data-price="${size.PriceAdd}" ${isChecked}>
-                                                    <label class="form-check-label fw-semibold">${size.SizeName}</label>
+                                                    <input class="form-check-input calc-trigger" type="radio" name="SizeId" value="${size.SizeId}" data-price="${size.PriceAdd}" ${selection}>
+                                                    <span class="form-check-label fw-semibold">${size.SizeName}</span>
                                                 </div>
-                                                <span class="text-muted small">+ ${size.PriceAdd.toLocaleString('vi-VN')} đ</span>
+                                                <span class="small ${size.Available ? 'text-muted' : 'text-danger'}">${status}</span>
                                             </label>
                                         `;
                             });
-                            $('#modalSizeContainer').html(sizeHtml);
+                            $('#modalSizeContainer').html(sizeHtml || '<span class="text-danger small">Món này đã hết hàng.</span>');
+                            $('#modalAddToCart').prop('disabled', !hasAvailableSize);
 
                             // Render danh sách Topping
                             var toppingHtml = '';
@@ -345,13 +353,14 @@
                                 toppingHtml = '<span class="text-muted small">Không có topping cho món này.</span>';
                             } else {
                                 $.each(data.Toppings, function (index, topping) {
+                                    var status = topping.Available ? `+ ${topping.Price.toLocaleString('vi-VN')} đ` : 'Hết hàng';
                                     toppingHtml += `
                                                 <label class="d-flex justify-content-between align-items-center p-2 px-3 bg-white rounded-3 border cursor-pointer">
                                                     <div class="form-check m-0">
-                                                        <input class="form-check-input calc-trigger" type="checkbox" name="ToppingIds" value="${topping.ToppingId}" data-price="${topping.Price}">
-                                                        <label class="form-check-label">${topping.ToppingName}</label>
+                                                        <input class="form-check-input calc-trigger" type="checkbox" name="ToppingIds" value="${topping.ToppingId}" data-price="${topping.Price}" ${topping.Available ? '' : 'disabled'}>
+                                                        <span class="form-check-label">${topping.ToppingName}</span>
                                                     </div>
-                                                    <span class="text-muted small">+ ${topping.Price.toLocaleString('vi-VN')} đ</span>
+                                                    <span class="small ${topping.Available ? 'text-muted' : 'text-danger'}">${status}</span>
                                                 </label>
                                             `;
                                 });
@@ -364,22 +373,27 @@
                             // Hiển thị Modal
                             orderModal.show();
                         } else {
-                            alert(response.message);
+                            AppDialog.show(response.message);
                         }
                     },
                     error: function () {
-                        alert('Lỗi kết nối tới máy chủ!');
+                        AppDialog.show('Lỗi kết nối tới máy chủ!');
                     }
                 });
             });
 
             // Hàm tính tổng tiền (BasePrice + Size Price + Sum Topping Price) * Quantity
             function calculateTotal() {
+                var selectedSize = $('#modalSizeContainer input[name="SizeId"]:checked');
+                if (!selectedSize.length) {
+                    $('#modalTotalPrice').text('—');
+                    return;
+                }
                 var basePrice = parseFloat($('#modalBasePrice').val()) || 0;
                 var quantity = parseInt($('#modalQuantity').val()) || 1;
 
                 // Lấy tiền size đang chọn
-                var sizePrice = parseFloat($('input[name="SizeId"]:checked').data('price')) || 0;
+                var sizePrice = parseFloat(selectedSize.data('price')) || 0;
 
                 // Tính tổng tiền các topping được check
                 var toppingPrice = 0;

@@ -1,4 +1,4 @@
-﻿@{
+@{
     ViewData["Title"] = "Thêm danh mục";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
 }
@@ -66,13 +66,6 @@
 
         100% {
             box-shadow: 0 0 0 14px rgba(25,135,84,0);
-        }
-    }
-
-    @@keyframes confettiFall {
-        to {
-            transform: translateY(105vh) rotate(720deg);
-            opacity: .9;
         }
     }
 
@@ -328,44 +321,6 @@
         opacity: .85;
     }
 
-    /* ===== Toast ===== */
-    .toast-box {
-        position: fixed;
-        right: 24px;
-        top: 24px;
-        z-index: 9999;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 14px 20px;
-        background: #fff;
-        border-radius: 14px;
-        box-shadow: 0 14px 34px rgba(0,0,0,.18);
-        border-left: 5px solid #198754;
-        transform: translateX(130%);
-        transition: transform .5s cubic-bezier(.2,1.3,.4,1);
-        font-weight: 600;
-    }
-
-        .toast-box.show {
-            transform: translateX(0);
-        }
-
-        .toast-box i {
-            font-size: 22px;
-            color: #198754;
-        }
-
-    .confetti {
-        position: fixed;
-        top: -20px;
-        width: 10px;
-        height: 14px;
-        z-index: 9998;
-        pointer-events: none;
-        animation: confettiFall linear forwards;
-    }
-
     @@media (prefers-reduced-motion: reduce) {
         * {
             animation: none !important;
@@ -449,8 +404,8 @@
                             <div class="col-12">
                                 <label class="form-label">Mô tả</label>
                                 <textarea id="categoryDescription" class="form-control" rows="4"
-                                          maxlength="500" placeholder="Nhập mô tả cho danh mục..."></textarea>
-                                <div class="char-count" id="descCount">0 / 500</div>
+                                          maxlength="255" placeholder="Nhập mô tả cho danh mục..."></textarea>
+                                <div class="char-count" id="descCount">0 / 255</div>
                             </div>
 
                             <!-- TRẠNG THÁI -->
@@ -511,11 +466,6 @@
     </div>
 </div>
 
-<div class="toast-box" id="toast">
-    <i class="bi bi-check-circle-fill"></i>
-    <span id="toastText"></span>
-</div>
-
 <script>
     const $ = id => document.getElementById(id);
     const nameInput = $("categoryName");
@@ -571,7 +521,7 @@
     });
 
     descInput.addEventListener("input", () => {
-        updateCount(descInput, $("descCount"), 500);
+        updateCount(descInput, $("descCount"), 255);
         $("previewDesc").textContent = descInput.value.trim() || "Mô tả sẽ hiển thị ở đây...";
     });
 
@@ -603,27 +553,6 @@
         this.appendChild(r);
         setTimeout(() => r.remove(), 600);
     });
-
-    /* ===== Toast + confetti ===== */
-    function showToast(text) {
-        $("toastText").textContent = text;
-        $("toast").classList.add("show");
-    }
-
-    function launchConfetti() {
-        const colors = ["#ff6a88", "#ffb347", "#4cc9f0", "#80ed99", "#b388eb", "#ffd166"];
-        for (let i = 0; i < 60; i++) {
-            const c = document.createElement("div");
-            c.className = "confetti";
-            c.style.left = Math.random() * 100 + "vw";
-            c.style.background = colors[i % colors.length];
-            c.style.animationDuration = (1.4 + Math.random() * 1.4) + "s";
-            c.style.animationDelay = (Math.random() * .3) + "s";
-            c.style.borderRadius = Math.random() > .5 ? "50%" : "2px";
-            document.body.appendChild(c);
-            setTimeout(() => c.remove(), 3200);
-        }
-    }
 
     function showError(message) {
         errorBox.textContent = message;
@@ -674,20 +603,16 @@
 
             if (result.success) {
                 btn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Đã lưu!';
-                showToast("Thêm danh mục thành công vào Database!");
-                launchConfetti();
-
-                setTimeout(() => {
-                    window.location.href = result.redirectUrl || '@Url.Action("Index", "Category")';
-                }, 1500);
+                await AppDialog.show("Đã thêm danh mục.", "success");
+                window.location.href = result.redirectUrl || '@Url.Action("Index", "Category")';
             } else {
                 btn.classList.remove("loading");
-                showError(result.message || "Có lỗi xảy ra khi lưu.");
+                await AppDialog.show(result.message || "Có lỗi xảy ra khi lưu.");
             }
         } catch (err) {
             console.error("Lỗi kết nối:", err);
             $("btnSave").classList.remove("loading");
-            showError("Không thể kết nối đến máy chủ.");
+            await AppDialog.show("Không thể kết nối đến máy chủ.");
         }
     });
 </script>

@@ -13,6 +13,7 @@
     var products = ViewBag.Products as List<DoAnLapTrinhWeb.Models.Product>;
     var sizes = ViewBag.Sizes as List<DoAnLapTrinhWeb.Models.ProductSize>;
     var toppings = ViewBag.Toppings as List<DoAnLapTrinhWeb.Models.Topping>;
+    bool hasOrderBag = ViewBag.HasOrderBag == true;
 }
 
 <link rel="stylesheet" href="~/Css/StyleOrderPOS.css" />
@@ -82,7 +83,14 @@
                     <span class="fw-bold">Tổng thanh toán:</span>
                     <span class="fw-bold fs-5 pos-accent" id="posTotalAmount">0 đ</span>
                 </div>
-                <select id="posPaymentMethod" class="form-select mb-3">
+                @if (hasOrderBag)
+                {
+                    <div class="form-check mb-2">
+                        <input type="checkbox" id="posUseBag" class="form-check-input">
+                        <label for="posUseBag" class="form-check-label">Đóng chung 1 túi</label>
+                    </div>
+                }
+                <select id="posPaymentMethod" class="form-select mb-3" aria-label="Phương thức thanh toán">
                     <option value="Cash">Tiền mặt</option>
                     <option value="Banking">Chuyển khoản / Quẹt thẻ</option>
                 </select>
@@ -397,6 +405,7 @@
         }
 
         let requestData = {
+            UseBag: $('#posUseBag').is(':checked'),
             CustomerPhone: phone,
             CustomerName: "",
             PagerNumber: pager.value ? pager.valueAsNumber : null,
@@ -422,6 +431,7 @@
                     $('#loyaltySection').slideUp();
                     $('#pointError, #phoneError').hide().text('');
                     $('#posPaymentMethod').val('Cash');
+                    $('#posUseBag').prop('checked', false);
                     maxCusPoints = 0;
                     showPosMessage('Thanh toán thành công', 'Mã hóa đơn ' + res.orderId, true);
                 } else {

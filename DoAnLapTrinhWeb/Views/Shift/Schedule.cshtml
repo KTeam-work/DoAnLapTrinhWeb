@@ -152,17 +152,11 @@
     <!-- Thông báo nếu có -->
     @if (TempData["Success"] != null)
     {
-        <div class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-3" role="alert">
-            <i class="fa-solid fa-circle-check me-2"></i>@TempData["Success"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <span hidden data-action-result="success" data-message="@TempData["Success"]"></span>
     }
     @if (TempData["Error"] != null)
     {
-        <div class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm mb-3" role="alert">
-            <i class="fa-solid fa-triangle-exclamation me-2"></i>@TempData["Error"]
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
+        <span hidden data-action-result="error" data-message="@TempData["Error"]"></span>
     }
 
     <!-- 1. Header Navigation -->
@@ -264,7 +258,7 @@
                                             @if (isAdmin && item.check_in == null && item.check_out == null)
                                             {
                                                 <div class="d-flex flex-wrap gap-2 mt-1">
-                                                    @if (d >= DateTime.Today)
+                                                    @if (d >= DateTime.Today && item.User?.role_id?.Trim() == "R02")
                                                     {
                                                         <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#changeShiftModal"
                                                                 data-assignment="@item.staff_shift_id.Trim()" data-shift="@sh.shift_id.Trim()">Đổi ca</button>
@@ -387,16 +381,16 @@
             new bootstrap.Modal(document.getElementById('assignShiftModal')).show();
         }
 
-        function removeAssignedShift(id) {
-            if (!confirm("Bạn có chắc muốn hủy ca làm việc này của nhân viên?")) return;
+        async function removeAssignedShift(id) {
+            if (!await AppDialog.confirm("Bạn có chắc muốn hủy ca làm việc này của nhân viên?")) return;
             const token = $('#assignShiftModal input[name="__RequestVerificationToken"]').val();
             $.post('@Url.Action("DeleteShift", "Shift")', { id: id, __RequestVerificationToken: token }, function (res) {
                 if (res.success) {
                     location.reload();
                 } else {
-                    alert(res.message);
+                    AppDialog.show(res.message);
                 }
-            }).fail(function () { alert('Không thể hủy ca. Vui lòng thử lại.'); });
+            }).fail(function () { AppDialog.show('Không thể hủy ca. Vui lòng thử lại.'); });
         }
 
         $(document).ready(function () {

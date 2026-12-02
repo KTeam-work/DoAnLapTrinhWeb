@@ -211,9 +211,9 @@ body {
         color: #1e293b;
     }
 
-    .action-btn-pill.delete:hover {
-        background-color: #fee2e2;
-        color: #ef4444;
+    .action-btn-pill.edit:hover {
+        background-color: #dcfce7;
+        color: #059669;
     }
 
 /* Pagination */

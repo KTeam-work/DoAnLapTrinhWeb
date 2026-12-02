@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Web.Mvc;
 using System.Text.RegularExpressions;
@@ -24,52 +25,88 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             var user = GetCurrentUser();
             if (user == null) return RedirectToAction("Login", "Account");
-            return View(user);
+            var customer = user.role_id?.Trim() == "R03" ? db.Customers.SingleOrDefault(c => c.user_id == user.user_id) : null;
+            return ProfileView(user, customer);
+        }
+
+        private ActionResult ProfileView(User user, Customer customer)
+        {
+            ViewBag.Birthday = customer?.birthday;
+            return View("Index", user);
         }
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public ActionResult UpdateProfile(string FullName, string Email, string PhoneNumber)
+        public ActionResult UpdateProfile(string FullName, string Email, string PhoneNumber, DateTime? Birthday = null)
         {
             var user = GetCurrentUser();
             if (user == null) return RedirectToAction("Login", "Account");
+
+            var customer = db.Customers.SingleOrDefault(c => c.user_id == user.user_id);
+            bool isCustomer = user.role_id?.Trim() == "R03";
+            bool updateBirthday = isCustomer && (Birthday.HasValue || ValueProvider.GetValue(nameof(Birthday)) != null);
+            if (!isCustomer) ModelState.Remove(nameof(Birthday));
+            if (updateBirthday && (!ModelState.IsValidField(nameof(Birthday)) || Birthday?.Date > DateTime.Today))
+            {
+                ModelState[nameof(Birthday)]?.Errors.Clear();
+                ModelState.AddModelError(nameof(Birthday), "Chọn ngày sinh hợp lệ và không sau hôm nay.");
+            }
 
             FullName = FullName?.Trim();
             Email = Email?.Trim();
             PhoneNumber = string.IsNullOrWhiteSpace(PhoneNumber) ? null : PhoneNumber.Trim();
 
-            if (string.IsNullOrWhiteSpace(FullName) || FullName.Length > 100 || string.IsNullOrWhiteSpace(Email) ||
-                Email.Length > 100 || !Regex.IsMatch(Email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$") ||
-                (PhoneNumber != null && !Regex.IsMatch(PhoneNumber, @"\A\+?[0-9]{9,14}\z")))
+            if (string.IsNullOrWhiteSpace(FullName))
+                ModelState.AddModelError(nameof(FullName), "Họ và tên không được để trống.");
+            else if (FullName.Length > 100)
+                ModelState.AddModelError(nameof(FullName), "Họ và tên chỉ được tối đa 100 ký tự.");
+
+            if (string.IsNullOrWhiteSpace(Email))
+                ModelState.AddModelError(nameof(Email), "Email không được để trống.");
+            else if (!AccountEmailAddress.IsValid(Email))
+                ModelState.AddModelError(nameof(Email), AccountEmailAddress.FormatError);
+
+            if (PhoneNumber != null)
             {
-                TempData["ErrorMessage"] = "Họ tên và Email không được để trống.";
-                return RedirectToAction("Index");
+                if (isCustomer && !CustomerPhone.IsValid(PhoneNumber))
+                    ModelState.AddModelError(nameof(PhoneNumber), CustomerPhone.FormatError);
+                else if (!isCustomer && !Regex.IsMatch(PhoneNumber, @"\A\+?[0-9]{9,14}\z"))
+                    ModelState.AddModelError(nameof(PhoneNumber), "Số điện thoại phải có 9–14 chữ số và có thể bắt đầu bằng dấu +.");
             }
+
+            if (!ModelState.IsValid) return ProfileView(user, customer);
 
             // Kiểm tra trùng lặp email với tài khoản khác
             bool emailExists = db.Users.Any(u => u.email == Email && u.user_id != user.user_id);
             if (emailExists)
             {
-                TempData["ErrorMessage"] = "Email đã tồn tại trong hệ thống.";
-                return RedirectToAction("Index");
+                ModelState.AddModelError(nameof(Email), "Email đã tồn tại trong hệ thống.");
+                return ProfileView(user, customer);
             }
 
-            var customer = db.Customers.SingleOrDefault(c => c.user_id == user.user_id);
-            if (customer != null && PhoneNumber != null &&
-                db.Customers.Any(c => c.phone == PhoneNumber && c.customer_id != customer.customer_id))
+            bool createCustomer = customer == null && updateBirthday && Birthday.HasValue;
+            string customerId = customer?.customer_id;
+            if ((customer != null || createCustomer) && PhoneNumber != null &&
+                db.Customers.Any(c => c.phone == PhoneNumber && (customerId == null || c.customer_id != customerId)))
             {
-                TempData["ErrorMessage"] = "Số điện thoại đã gắn với hồ sơ khách hàng khác.";
-                return RedirectToAction("Index");
+                ModelState.AddModelError(nameof(PhoneNumber), "Số điện thoại đã gắn với hồ sơ khách hàng khác.");
+                return ProfileView(user, customer);
             }
 
             user.full_name = FullName;
             user.email = Email;
             user.phone = PhoneNumber;
+            if (createCustomer)
+            {
+                customer = new Customer { customer_id = OrderRules.NewId("CUS"), User = user, created_at = user.created_at };
+                db.Customers.Add(customer);
+            }
             if (customer != null)
             {
                 customer.full_name = FullName;
                 customer.email = Email;
                 customer.phone = PhoneNumber;
+                if (updateBirthday) customer.birthday = Birthday?.Date;
             }
 
             try { db.SaveChanges(); }
@@ -118,17 +155,22 @@ namespace DoAnLapTrinhWeb.Controllers
                 return View();
             }
 
-            // Kiểm tra mật khẩu mới bằng Regex
-            if (!AccountPasswords.MeetsPolicy(NewPassword))
-            {
-                ModelState.AddModelError("", "Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.");
-                return View();
-            }
-
             // Kiểm tra mật khẩu hiện tại
             if (!AccountPasswords.Verify(CurrentPassword, user.password))
             {
                 ModelState.AddModelError("", "Mật khẩu hiện tại không đúng.");
+                return View();
+            }
+
+            if (string.Equals(CurrentPassword, NewPassword, System.StringComparison.Ordinal))
+            {
+                ModelState.AddModelError("NewPassword", "Mật khẩu mới phải khác mật khẩu hiện tại.");
+                return View();
+            }
+
+            if (!AccountPasswords.MeetsPolicy(NewPassword))
+            {
+                ModelState.AddModelError("NewPassword", "Mật khẩu mới cần từ 8 đến 128 ký tự, có chữ hoa, chữ thường, số, ký tự đặc biệt và không có khoảng trắng.");
                 return View();
             }
 

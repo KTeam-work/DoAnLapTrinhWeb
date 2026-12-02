@@ -362,9 +362,9 @@
             </div>
 
             <div class="onyx-header-actions">
-                <button type="button" class="btn-onyx-outline" onclick="alert('Mở màn hình Nhập kho')">
+                <a href="@Url.Action("Index", "Inventory")" class="btn-onyx-outline">
                     <i class="bi bi-box-arrow-in-down"></i> Nhập kho
-                </button>
+                </a>
                 <a href="@Url.Action("Create", "Ingredient")" class="btn-onyx-primary">
                     <i class="bi bi-plus-lg"></i> Thêm nguyên liệu
                 </a>
@@ -374,17 +374,11 @@
         <!-- THÔNG BÁO TỪ CONTROLLER (TEMPDATA) -->
         @if (TempData["SuccessMessage"] != null)
         {
-            <div class="alert alert-success alert-dismissible fade show rounded-3 py-2 px-3 small mb-3" role="alert">
-                <i class="bi bi-check-circle-fill me-2"></i> @TempData["SuccessMessage"]
-                <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
+            <span hidden data-action-result="success" data-message="@TempData["SuccessMessage"]"></span>
         }
         @if (TempData["ErrorMessage"] != null)
         {
-            <div class="alert alert-danger alert-dismissible fade show rounded-3 py-2 px-3 small mb-3" role="alert">
-                <i class="bi bi-exclamation-triangle-fill me-2"></i> @TempData["ErrorMessage"]
-                <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="Close"></button>
-            </div>
+            <span hidden data-action-result="error" data-message="@TempData["ErrorMessage"]"></span>
         }
 
         <!-- 2. SEGMENTED TABS (THAY THẾ CHO 4 Ô KPI CŨ) -->
@@ -429,6 +423,18 @@
                         }
                     }
                 </select>
+
+                <form method="get" action="@Url.Action("Index", "Ingredient")">
+                    <select id="warehouseFilter" name="warehouseId" class="onyx-unit-select" onchange="this.form.submit()">
+                        <option value="">Tồn tổng tất cả kho</option>
+                        @foreach (var warehouse in ViewBag.Warehouses)
+                        {
+                            <option value="@warehouse.id" @(ViewBag.SelectedWarehouseId == warehouse.id ? "selected" : "")>
+                                @warehouse.name
+                            </option>
+                        }
+                    </select>
+                </form>
             </div>
 
             <!-- Bảng danh sách -->
@@ -448,6 +454,9 @@
                     <tbody id="ingredientTableBody">
                         @if (Model != null && Model.Any())
                         {
+                            var warehouseNames = ((List<DoAnLapTrinhWeb.Models.Warehouse>)ViewBag.Warehouses)
+                                .ToDictionary(w => w.id, w => w.name);
+                            var mainWarehouseId = (int)ViewBag.MainWarehouseId;
                             foreach (var item in Model)
                             {
                                 var isLow = item.quantity_in_stock < item.min_threshold;
@@ -463,7 +472,10 @@
                                     <td><span class="pill-tag pill-code">@idTrim</span></td>
 
                                     <!-- Tên nguyên liệu -->
-                                    <td class="fw-semibold text-dark">@item.name</td>
+                                    <td class="fw-semibold text-dark">
+                                        @item.name
+                                        <div class="small fw-normal text-muted">Xuất từ @warehouseNames[item.issue_warehouse_id ?? mainWarehouseId]</div>
+                                    </td>
 
 
                                     <!-- Đơn vị tính -->
