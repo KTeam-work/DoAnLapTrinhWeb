@@ -1,0 +1,183 @@
+@model DoAnLapTrinhWeb.Models.Product
+@using System
+@using System.Linq
+@{
+    ViewBag.Title = "Đánh giá " + Model.name;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var reviews = (Model.ProductReviews ?? new System.Collections.Generic.List<DoAnLapTrinhWeb.Models.ProductReview>())
+        .OrderByDescending(r => r.created_at).ToList();
+    var average = reviews.Any() ? reviews.Average(r => r.rating) : 0;
+    var canReview = (bool)(ViewBag.CanReview ?? false);
+    var isLoggedIn = (bool)(ViewBag.IsLoggedIn ?? false);
+    var isCustomer = (bool)(ViewBag.IsCustomer ?? false);
+}
+
+<link rel="stylesheet" href="@(Url.Content("~/Css/StyleReviewProduct.css") + "?v=1")" />
+<main class="review-page">
+    <div class="review-orbit review-orbit-one" aria-hidden="true"></div>
+    <div class="review-orbit review-orbit-two" aria-hidden="true"></div>
+    <div class="review-shell">
+        <a class="review-back" href="@Url.Action("Index", "Menu")"><i class="bi bi-arrow-left"></i> Trở về thực đơn</a>
+
+        <section class="review-hero">
+            <div class="review-product-photo">
+                <img src="@(string.IsNullOrWhiteSpace(Model.image_url) ? Url.Content("~/Assets/default.jpg") : Url.Content(Model.image_url))" alt="@Model.name" />
+                <span class="photo-sparkle" aria-hidden="true">✦</span>
+            </div>
+            <div class="review-hero-copy">
+                <span class="review-kicker"><i class="bi bi-chat-heart-fill"></i> GÓC CẢM NHẬN</span>
+                <h1>Đánh giá <span>@Model.name</span></h1>
+                <p>Mỗi lời nhận xét của bạn giúp LumiTea hoàn thiện hơn và giúp mọi người chọn được món mình yêu thích.</p>
+                <div class="review-score">
+                    <strong>@average.ToString("0.0")</strong>
+                    <span class="score-stars" aria-label="@average.ToString("0.0") trên 5 sao">
+                        @for (int i = 1; i <= 5; i++) { <i class="bi @(i <= Math.Round(average) ? "bi-star-fill" : "bi-star")"></i> }
+                    </span>
+                    <span>@reviews.Count đánh giá</span>
+                </div>
+            </div>
+            <div class="hero-bubble" aria-hidden="true"><i class="bi bi-stars"></i></div>
+        </section>
+
+        <section class="review-content-grid">
+            <aside class="review-compose-card">
+                <div class="compose-heading">
+                    <span class="compose-icon"><i class="bi bi-pencil-heart-fill"></i></span>
+                    <div><h2>Chia sẻ cảm nhận</h2><p>Trải nghiệm thật, giúp ích thật.</p></div>
+                </div>
+                @if (canReview)
+                {
+                    <form id="reviewForm" action="@Url.Action("SubmitReview", "Product")" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="product_id" value="@Model.product_id.Trim()" />
+                        <fieldset class="rating-fieldset">
+                            <legend>Món này xứng đáng mấy sao?</legend>
+                            <div class="rating-picker" role="radiogroup" aria-label="Chọn số sao">
+                                @for (int i = 5; i >= 1; i--)
+                                {
+                                    <input type="radio" id="review-star-@i" name="rating" value="@i" required="required" />
+                                    <label for="review-star-@i" title="@i sao"><i class="bi bi-star-fill"></i><span class="visually-hidden">@i sao</span></label>
+                                }
+                            </div>
+                        </fieldset>
+                        <label class="review-comment-label" for="reviewComment">Bạn thích điều gì ở món này?</label>
+                        <textarea id="reviewComment" name="comment" maxlength="500" rows="5" placeholder="Hương vị, độ ngọt hay chiếc topping bạn mê nhất..." aria-describedby="commentCount"></textarea>
+                        <div class="comment-meta"><span>Không bắt buộc</span><span id="commentCount">0/500</span></div>
+                        <button class="review-submit" type="submit"><span>Gửi đánh giá</span><i class="bi bi-send-heart-fill"></i></button>
+                        <p id="reviewStatus" class="review-status" role="status" aria-live="polite"></p>
+                    </form>
+                }
+                else
+                {
+                    <div class="review-gate">
+                        @if (!isLoggedIn)
+                        {
+                            <span class="gate-icon"><i class="bi bi-person-heart"></i></span>
+                            <h3>Đăng nhập để gửi lời thương</h3>
+                            <p>Đăng nhập tài khoản đã đặt món để chia sẻ trải nghiệm của bạn.</p>
+                            <a href="@ViewBag.LoginUrl" class="gate-button">Đăng nhập <i class="bi bi-arrow-up-right"></i></a>
+                        }
+                        else if (!isCustomer)
+                        {
+                            <span class="gate-icon"><i class="bi bi-person-heart"></i></span>
+                            <h3>Đánh giá dành cho tài khoản người thuê</h3>
+                            <p>Đăng nhập tài khoản khách hàng đã đặt món để chia sẻ cảm nhận nhé.</p>
+                        }
+                        else if ((bool)(ViewBag.HasReviewed ?? false))
+                        {
+                            <span class="gate-icon"><i class="bi bi-check2-circle"></i></span>
+                            <h3>Bạn đã đánh giá món này rồi</h3>
+                            <p>Cảm ơn bạn đã dành thời gian chia sẻ với mọi người nhé!</p>
+                        }
+                        else
+                        {
+                            <span class="gate-icon"><i class="bi bi-cup-hot"></i></span>
+                            <h3>Thưởng thức rồi, kể tụi mình nghe nhé!</h3>
+                            <p>Bạn có thể gửi đánh giá sau khi đơn hàng có món này được hoàn tất.</p>
+                        }
+                    </div>
+                }
+                <div class="verified-note"><i class="bi bi-patch-check-fill"></i> Đánh giá chỉ dành cho khách đã mua món</div>
+            </aside>
+
+            <section class="review-list-panel" aria-labelledby="review-list-title">
+                <div class="list-heading">
+                    <div><span class="list-eyebrow">LỜI THƯƠNG TỪ KHÁCH HÀNG</span><h2 id="review-list-title">Mọi người nói gì?</h2></div>
+                    <span class="review-count-pill"><i class="bi bi-chat-square-heart-fill"></i> @reviews.Count</span>
+                </div>
+                @if (reviews.Any())
+                {
+                    <div class="review-list">
+                        @foreach (var review in reviews)
+                        {
+                            var customerName = review.Customer != null && !string.IsNullOrWhiteSpace(review.Customer.full_name) ? review.Customer.full_name.Trim() : "Khách hàng LumiTea";
+                            var initial = customerName.Substring(0, 1).ToUpperInvariant();
+                            <article class="customer-review-card">
+                                <div class="customer-review-top">
+                                    <div class="customer-avatar">@initial</div>
+                                    <div class="customer-reviewer"><strong>@customerName</strong><span><i class="bi bi-patch-check-fill"></i> Khách đã trải nghiệm</span></div>
+                                    <time datetime="@review.created_at.ToString("yyyy-MM-dd")">@review.created_at.ToString("dd/MM/yyyy")</time>
+                                </div>
+                                <div class="customer-review-stars" aria-label="@review.rating trên 5 sao">
+                                    @for (int i = 1; i <= 5; i++) { <i class="bi @(i <= review.rating ? "bi-star-fill" : "bi-star")"></i> }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(review.comment))
+                                { <p class="customer-review-comment">“@review.comment”</p> }
+                                else
+                                { <p class="customer-review-comment review-no-comment">Khách hàng đã gửi đánh giá cho món này.</p> }
+                            </article>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="review-empty"><span><i class="bi bi-chat-square-heart"></i></span><h3>Món này đang chờ lời nhận xét đầu tiên</h3><p>Hãy là người đầu tiên chia sẻ cảm nhận sau khi thưởng thức nhé.</p></div>
+                }
+            </section>
+        </section>
+        <footer class="review-footer"><i class="bi bi-heart-fill"></i> Cảm ơn bạn đã chọn LumiTea</footer>
+    </div>
+</main>
+
+@if (canReview)
+{
+<script>
+    (function () {
+        var form = document.getElementById('reviewForm');
+        var comment = document.getElementById('reviewComment');
+        var count = document.getElementById('commentCount');
+        var status = document.getElementById('reviewStatus');
+        comment.addEventListener('input', function () { count.textContent = comment.value.length + '/500'; });
+        form.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (!form.querySelector('input[name="rating"]:checked')) {
+                status.textContent = 'Bạn chọn số sao trước nha.';
+                status.className = 'review-status is-error';
+                return;
+            }
+            var button = form.querySelector('.review-submit');
+            button.disabled = true;
+            button.querySelector('span').textContent = 'Đang gửi...';
+            status.textContent = '';
+            try {
+                var response = await fetch(form.action, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new URLSearchParams(new FormData(form)).toString(),
+                    credentials: 'same-origin'
+                });
+                var result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message || 'Chưa gửi được đánh giá. Bạn thử lại nhé.');
+                status.textContent = 'Đã gửi đánh giá. Cảm ơn bạn nhiều nha!';
+                status.className = 'review-status is-success';
+                window.setTimeout(function () { window.location.reload(); }, 850);
+            } catch (error) {
+                status.textContent = error.message || 'Có lỗi xảy ra, bạn thử lại nhé.';
+                status.className = 'review-status is-error';
+                button.disabled = false;
+                button.querySelector('span').textContent = 'Gửi đánh giá';
+            }
+        });
+    })();
+</script>
+}

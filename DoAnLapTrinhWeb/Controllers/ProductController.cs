@@ -830,19 +830,23 @@ namespace DoAnLapTrinhWeb.Controllers
         // SUBMIT REVIEW: ĐÁNH GIÁ SẢN PHẨM
         // =========================================================
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public ActionResult SubmitReview(
             string product_id,
             int rating,
             string comment)
         {
             var userId = RequestAccess.UserId(Session);
-            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(product_id) || rating < 1 || rating > 5 ||
+            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(product_id) || product_id.Trim().Length > 10 || rating < 1 || rating > 5 ||
                 (comment?.Length ?? 0) > 500)
                 return Json(new { success = false, message = "Thông tin đánh giá không hợp lệ." });
 
             var productId = product_id.Trim();
             using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
             {
+                if (!db.Products.Any(p => p.product_id == productId))
+                    return Json(new { success = false, message = "Không tìm thấy sản phẩm." });
+
                 var customer = db.Customers.FirstOrDefault(c => c.user_id == userId);
                 if (customer == null || !OrderRules.OwnedOrders(db, userId).Any(o => o.status == "Completed" &&
                     o.OrderDetails.Any(d => d.product_id == productId)))

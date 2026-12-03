@@ -3,12 +3,41 @@ using System.Data.Entity;
 using System.Linq;
 using System.Web.Mvc;
 using DoAnLapTrinhWeb.Models;
+using DoAnLapTrinhWeb.Services;
 
 namespace DoAnLapTrinhWeb.Controllers
 {
     public class ReviewController : Controller
     {
         private QUANLYBANTRASUAEntities db = new QUANLYBANTRASUAEntities();
+
+        // Public product review page; only customers with a completed order can post.
+        [HttpGet]
+        public ActionResult Product(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return HttpNotFound();
+
+            var productId = id.Trim();
+            var product = db.Products
+                .Include(p => p.ProductReviews.Select(r => r.Customer))
+                .FirstOrDefault(p => p.product_id.Trim() == productId);
+            if (product == null) return HttpNotFound();
+
+            var userId = RequestAccess.UserId(Session);
+            var customer = string.IsNullOrEmpty(userId)
+                ? null
+                : db.Customers.FirstOrDefault(c => c.user_id == userId);
+            var hasReviewed = customer != null && db.ProductReviews.Any(r =>
+                r.customer_id == customer.customer_id && r.product_id == product.product_id);
+            ViewBag.IsLoggedIn = !string.IsNullOrEmpty(userId);
+            ViewBag.IsCustomer = customer != null;
+            ViewBag.CanReview = customer != null && !hasReviewed &&
+                OrderRules.OwnedOrders(db, userId).Any(o => o.status == "Completed" &&
+                    o.OrderDetails.Any(d => d.product_id == product.product_id));
+            ViewBag.HasReviewed = hasReviewed;
+            ViewBag.LoginUrl = Url.Action("Login", "Account", new { returnUrl = Request.RawUrl });
+            return View(product);
+        }
 
         // GET: Review/Index
         public ActionResult Index()
