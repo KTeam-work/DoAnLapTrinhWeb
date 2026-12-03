@@ -377,6 +377,7 @@
     <Content Include="Css\StylePayment_Index.css" />
     <Content Include="Css\StylePayment_Result.css" />
     <Content Include="Css\styleProduct_index.css" />
+    <Content Include="Css\StyleReviewProduct.css" />
     <Content Include="Css\styleRecipe.css" />
     <Content Include="Css\styleVoucher.css" />
     <Content Include="favicon.ico" />
@@ -476,6 +477,7 @@
     <None Include="Database\20261202_ShiftNamesUnicode.sql" />
     <Content Include="Views\Size\Index.cshtml" />
     <Content Include="Views\Review\Index.cshtml" />
+    <Content Include="Views\Review\Product.cshtml" />
     <Content Include="Shared\_Layout.cshtml" />
     <Content Include="Views\Home\About.cshtml" />
     <Content Include="Views\Home\Contact.cshtml" />
