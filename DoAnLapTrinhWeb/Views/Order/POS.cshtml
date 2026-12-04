@@ -128,6 +128,7 @@
                                 <label class="btn btn-pos-outline w-100 p-1" for="size_@s.size_id.Trim()">
                                     <span class="d-block fw-bold">@s.size_name</span>
                                     <span class="small">+@s.price_add.ToString("N0")</span>
+                                    <span class="d-none text-danger small" data-stock-status>Tạm hết</span>
                                 </label>
                             </div>
                         }
@@ -146,6 +147,7 @@
                                            value="@t.topping_id.Trim()" id="topping_@t.topping_id.Trim()" data-price="@t.price" data-name="@t.name" onchange="calculateModalPrice()">
                                     <label class="form-check-label small" for="topping_@t.topping_id.Trim()">
                                         @t.name <span class="text-muted">(+@t.price.ToString("N0"))</span>
+                                        <span class="d-none text-danger" data-stock-status>Tạm hết</span>
                                     </label>
                                 </div>
                             </div>
@@ -155,11 +157,12 @@
 
                 <h6 class="fw-bold pos-accent mt-2 border-bottom pb-1">Ghi chú món</h6>
                 <input type="text" id="modalItemNote" class="form-control form-control-sm" placeholder="VD: Ít đá, 50% đường, để đá riêng...">
+                <p id="posStockStatus" class="small text-muted mt-2 mb-0" role="status"></p>
 
             </div>
             <div class="modal-footer d-flex justify-content-between">
                 <div class="fw-bold fs-5 pos-accent" id="modalDisplayPrice">0 đ</div>
-                <button type="button" class="btn btn-brand fw-bold px-4" onclick="confirmAddToCart()">Thêm vào giỏ</button>
+                <button type="button" id="posAddItem" class="btn btn-brand fw-bold px-4" onclick="confirmAddToCart()" disabled>Thêm vào giỏ</button>
             </div>
         </div>
     </div>
@@ -183,6 +186,7 @@
         </div>`;
     let maxCusPoints = 0;
     let checkoutInProgress = false;
+    let stockRequestId = 0;
 
     function showPosMessage(title, message, success = false) {
         const dialog = document.getElementById('posMessage');
@@ -215,7 +219,8 @@
     }
 
     // 1. Mở Modal và lọc đúng Size của sản phẩm được chọn
-    function openProductModal(id, name, basePrice) {
+    async function openProductModal(id, name, basePrice) {
+        const requestId = ++stockRequestId;
         let cleanId = id.trim();
         $('#modalProductId').val(cleanId);
         $('#modalProductName').text(name);
@@ -223,16 +228,46 @@
         $('#modalItemNote').val('');
 
         $('.size-option-item').hide();
-        $('.size-radio').prop('checked', false);
+        $('.size-radio, .topping-checkbox').prop({ checked: false, disabled: true });
+        $('[data-stock-status]').addClass('d-none');
 
         let matchingSizes = $(`.size-option-item[data-product-id="${cleanId}"]`);
         matchingSizes.show();
-        matchingSizes.first().find('.size-radio').prop('checked', true);
-
-        $('.topping-checkbox').prop('checked', false);
-
+        $('#posAddItem').prop('disabled', true);
+        $('#posStockStatus').text('Đang kiểm tra tồn kho…');
         calculateModalPrice();
         $('#productModal').modal('show');
+
+        try {
+            const result = await $.ajax({
+                url: '@Url.Action("PosAvailability", "Order")',
+                data: { productId: cleanId },
+                dataType: 'json',
+                cache: false
+            });
+            if (requestId !== stockRequestId) return;
+            if (!result.success) throw new Error();
+
+            const sizeIds = new Set(result.sizeIds);
+            const toppingIds = new Set(result.toppingIds);
+            const sizeInputs = matchingSizes.find('.size-radio');
+            sizeInputs.each(function () { setPosOptionAvailability(this, sizeIds.has(this.value)); });
+            $('.topping-checkbox').each(function () { setPosOptionAvailability(this, toppingIds.has(this.value)); });
+
+            const firstAvailable = sizeInputs.filter(':enabled').first();
+            firstAvailable.prop('checked', true);
+            $('#posAddItem').prop('disabled', firstAvailable.length === 0);
+            $('#posStockStatus').text(firstAvailable.length ? '' : 'Món này tạm hết ở tất cả kích cỡ.');
+            calculateModalPrice();
+        } catch {
+            if (requestId === stockRequestId)
+                $('#posStockStatus').text('Không kiểm tra được tồn kho. Đóng và mở lại món để thử lại.');
+        }
+    }
+
+    function setPosOptionAvailability(input, available) {
+        input.disabled = !available;
+        $(input).siblings('label').find('[data-stock-status]').toggleClass('d-none', available);
     }
 
     // 2. Tính tổng tiền trong Modal khi đổi Size/Topping
@@ -252,12 +287,13 @@
 
     // 3. Xác nhận Thêm món vào Giỏ hàng
     function confirmAddToCart() {
+        if ($('#posAddItem').prop('disabled')) return;
         let pId = $('#modalProductId').val();
         let pName = $('#modalProductName').text();
         let unitPrice = parseFloat($('#modalFinalPrice').val());
         let itemNote = $('#modalItemNote').val().trim();
 
-        let selectedSize = $('.size-radio:checked');
+        let selectedSize = $('.size-radio:checked:enabled');
         if (selectedSize.length === 0) {
             showPosMessage('Không thể thêm món', 'Sản phẩm này chưa có kích cỡ khả dụng.');
             return;

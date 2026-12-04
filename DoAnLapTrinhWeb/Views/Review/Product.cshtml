@@ -5,11 +5,17 @@
     ViewBag.Title = "Đánh giá " + Model.name;
     Layout = "~/Views/Shared/_Layout.cshtml";
     var reviews = (Model.ProductReviews ?? new System.Collections.Generic.List<DoAnLapTrinhWeb.Models.ProductReview>())
-        .OrderByDescending(r => r.created_at).ToList();
-    var average = reviews.Any() ? reviews.Average(r => r.rating) : 0;
+        .ToList();
+    var average = (double)(ViewBag.ReviewAverage ?? 0d);
+    var reviewCount = (int)(ViewBag.ReviewCount ?? 0);
+    var reviewPage = (int)(ViewBag.ReviewPage ?? 1);
+    var reviewTotalPages = (int)(ViewBag.ReviewTotalPages ?? 1);
+    var reviewSort = (string)(ViewBag.ReviewSort ?? "newest");
     var canReview = (bool)(ViewBag.CanReview ?? false);
+    var canEditReview = (bool)(ViewBag.CanEditReview ?? false);
     var isLoggedIn = (bool)(ViewBag.IsLoggedIn ?? false);
     var isCustomer = (bool)(ViewBag.IsCustomer ?? false);
+    var customerReview = ViewBag.CustomerReview as DoAnLapTrinhWeb.Models.ProductReview;
 }
 
 <link rel="stylesheet" href="@(Url.Content("~/Css/StyleReviewProduct.css") + "?v=1")" />
@@ -33,7 +39,7 @@
                     <span class="score-stars" aria-label="@average.ToString("0.0") trên 5 sao">
                         @for (int i = 1; i <= 5; i++) { <i class="bi @(i <= Math.Round(average) ? "bi-star-fill" : "bi-star")"></i> }
                     </span>
-                    <span>@reviews.Count đánh giá</span>
+                    <span>@reviewCount đánh giá</span>
                 </div>
             </div>
             <div class="hero-bubble" aria-hidden="true"><i class="bi bi-stars"></i></div>
@@ -45,9 +51,9 @@
                     <span class="compose-icon"><i class="bi bi-pencil-heart-fill"></i></span>
                     <div><h2>Chia sẻ cảm nhận</h2><p>Trải nghiệm thật, giúp ích thật.</p></div>
                 </div>
-                @if (canReview)
+                @if (canReview || canEditReview)
                 {
-                    <form id="reviewForm" action="@Url.Action("SubmitReview", "Product")" method="post">
+                    <form id="reviewForm" action="@Url.Action(canEditReview ? "EditReview" : "SubmitReview", "Product")" method="post">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="product_id" value="@Model.product_id.Trim()" />
                         <fieldset class="rating-fieldset">
@@ -61,9 +67,9 @@
                             </div>
                         </fieldset>
                         <label class="review-comment-label" for="reviewComment">Bạn thích điều gì ở món này?</label>
-                        <textarea id="reviewComment" name="comment" maxlength="500" rows="5" placeholder="Hương vị, độ ngọt hay chiếc topping bạn mê nhất..." aria-describedby="commentCount"></textarea>
-                        <div class="comment-meta"><span>Không bắt buộc</span><span id="commentCount">0/500</span></div>
-                        <button class="review-submit" type="submit"><span>Gửi đánh giá</span><i class="bi bi-send-heart-fill"></i></button>
+                        <textarea id="reviewComment" name="comment" maxlength="500" rows="5" placeholder="Hương vị, độ ngọt hay chiếc topping bạn mê nhất..." aria-describedby="commentCount">@(customerReview?.comment ?? "")</textarea>
+                        <div class="comment-meta"><span>@(canEditReview ? "Có thể cập nhật đánh giá của bạn" : "Không bắt buộc")</span><span id="commentCount">@(customerReview?.comment?.Length ?? 0)/500</span></div>
+                        <button class="review-submit" type="submit"><span>@(canEditReview ? "Cập nhật đánh giá" : "Gửi đánh giá")</span><i class="bi @(canEditReview ? "bi-arrow-repeat" : "bi-send-heart-fill")"></i></button>
                         <p id="reviewStatus" class="review-status" role="status" aria-live="polite"></p>
                     </form>
                 }
@@ -103,7 +109,17 @@
             <section class="review-list-panel" aria-labelledby="review-list-title">
                 <div class="list-heading">
                     <div><span class="list-eyebrow">LỜI THƯƠNG TỪ KHÁCH HÀNG</span><h2 id="review-list-title">Mọi người nói gì?</h2></div>
-                    <span class="review-count-pill"><i class="bi bi-chat-square-heart-fill"></i> @reviews.Count</span>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="review-count-pill"><i class="bi bi-chat-square-heart-fill"></i> @reviewCount</span>
+                        <form method="get" action="@Url.Action("Product", "Review")">
+                            <input type="hidden" name="id" value="@Model.product_id.Trim()" />
+                            <select class="form-select form-select-sm" name="sort" aria-label="Sắp xếp đánh giá" onchange="this.form.submit()">
+                                <option value="newest" @(reviewSort == "newest" ? "selected" : "")>Mới nhất</option>
+                                <option value="highest" @(reviewSort == "highest" ? "selected" : "")>Sao cao trước</option>
+                                <option value="lowest" @(reviewSort == "lowest" ? "selected" : "")>Sao thấp trước</option>
+                            </select>
+                        </form>
+                    </div>
                 </div>
                 @if (reviews.Any())
                 {
@@ -112,12 +128,15 @@
                         {
                             var customerName = review.Customer != null && !string.IsNullOrWhiteSpace(review.Customer.full_name) ? review.Customer.full_name.Trim() : "Khách hàng LumiTea";
                             var initial = customerName.Substring(0, 1).ToUpperInvariant();
+                            var displayDate = review.updated_at ?? review.created_at;
                             <article class="customer-review-card">
                                 <div class="customer-review-top">
                                     <div class="customer-avatar">@initial</div>
                                     <div class="customer-reviewer"><strong>@customerName</strong><span><i class="bi bi-patch-check-fill"></i> Khách đã trải nghiệm</span></div>
-                                    <time datetime="@review.created_at.ToString("yyyy-MM-dd")">@review.created_at.ToString("dd/MM/yyyy")</time>
+                                    <time datetime="@displayDate.ToString("yyyy-MM-dd")">@displayDate.ToString("dd/MM/yyyy")</time>
                                 </div>
+                                @if (review.updated_at.HasValue)
+                                { <small class="text-muted">Đã chỉnh sửa</small> }
                                 <div class="customer-review-stars" aria-label="@review.rating trên 5 sao">
                                     @for (int i = 1; i <= 5; i++) { <i class="bi @(i <= review.rating ? "bi-star-fill" : "bi-star")"></i> }
                                 </div>
@@ -125,9 +144,32 @@
                                 { <p class="customer-review-comment">“@review.comment”</p> }
                                 else
                                 { <p class="customer-review-comment review-no-comment">Khách hàng đã gửi đánh giá cho món này.</p> }
+                                @if (!string.IsNullOrWhiteSpace(review.admin_reply))
+                                {
+                                    <div class="mt-3 p-3 rounded-3" style="background:#edf6f1;">
+                                        <strong><i class="bi bi-chat-heart-fill me-1"></i>Phản hồi từ LumiTea</strong>
+                                        <p class="mb-1 mt-2">@review.admin_reply</p>
+                                        @if (review.admin_reply_at.HasValue)
+                                        { <small class="text-muted">@review.admin_reply_at.Value.ToString("dd/MM/yyyy")</small> }
+                                    </div>
+                                }
                             </article>
                         }
                     </div>
+                    if (reviewTotalPages > 1)
+                    {
+                        <nav class="d-flex justify-content-center align-items-center gap-3 mt-4" aria-label="Phân trang đánh giá">
+                            @if (reviewPage > 1)
+                            {
+                                <a class="gate-button" href="@Url.Action("Product", "Review", new { id = Model.product_id.Trim(), page = reviewPage - 1, sort = reviewSort })"><i class="bi bi-arrow-left"></i> Trước</a>
+                            }
+                            <span>Trang @reviewPage / @reviewTotalPages</span>
+                            @if (reviewPage < reviewTotalPages)
+                            {
+                                <a class="gate-button" href="@Url.Action("Product", "Review", new { id = Model.product_id.Trim(), page = reviewPage + 1, sort = reviewSort })">Sau <i class="bi bi-arrow-right"></i></a>
+                            }
+                        </nav>
+                    }
                 }
                 else
                 {
@@ -139,7 +181,7 @@
     </div>
 </main>
 
-@if (canReview)
+@if (canReview || canEditReview)
 {
 <script>
     (function () {
@@ -147,6 +189,12 @@
         var comment = document.getElementById('reviewComment');
         var count = document.getElementById('commentCount');
         var status = document.getElementById('reviewStatus');
+        var editing = @(canEditReview ? "true" : "false");
+        var initialRating = @(customerReview?.rating ?? 0);
+        if (initialRating) {
+            var selectedRating = form.querySelector('input[name="rating"][value="' + initialRating + '"]');
+            if (selectedRating) selectedRating.checked = true;
+        }
         comment.addEventListener('input', function () { count.textContent = comment.value.length + '/500'; });
         form.addEventListener('submit', async function (event) {
             event.preventDefault();
@@ -168,14 +216,14 @@
                 });
                 var result = await response.json();
                 if (!response.ok || !result.success) throw new Error(result.message || 'Chưa gửi được đánh giá. Bạn thử lại nhé.');
-                status.textContent = 'Đã gửi đánh giá. Cảm ơn bạn nhiều nha!';
+                status.textContent = editing ? 'Đã cập nhật đánh giá của bạn.' : 'Đánh giá của bạn đã được đăng công khai.';
                 status.className = 'review-status is-success';
                 window.setTimeout(function () { window.location.reload(); }, 850);
             } catch (error) {
                 status.textContent = error.message || 'Có lỗi xảy ra, bạn thử lại nhé.';
                 status.className = 'review-status is-error';
                 button.disabled = false;
-                button.querySelector('span').textContent = 'Gửi đánh giá';
+                button.querySelector('span').textContent = editing ? 'Cập nhật đánh giá' : 'Gửi đánh giá';
             }
         });
     })();

@@ -117,8 +117,10 @@
                         <i class="bi bi-box-seam" aria-hidden="true"></i> Kho
                     </button>
                     <ul class="dropdown-menu">
-                        <li>@NavItem("Nhập / xuất kho", "Inventory", "Index", controller, action)</li>
+                        <li>@NavItem("Lập phiếu nhập kho", "Inventory", "Index", controller, action)</li>
                         <li>@NavItem("Lịch sử nhập kho", "Inventory", "LichSuNhap", controller, action)</li>
+                        <li>@NavItem("Tồn kho theo lô", "Inventory", "TonTheoLo", controller, action)</li>
+                        <li>@NavItem("Lịch sử xuất kho", "Inventory", "LichSuXuat", controller, action)</li>
                         <li>@NavItem("Nguyên liệu", "Ingredient", "Index", controller, action)</li>
                         @if (!isStaff)
                         {

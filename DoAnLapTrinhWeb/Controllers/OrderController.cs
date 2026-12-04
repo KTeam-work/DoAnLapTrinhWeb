@@ -305,9 +305,17 @@ namespace DoAnLapTrinhWeb.Controllers
                     OrderRules.RecordStatus(db, order, null, userId);
                     AddPayment(order, PaymentMethod, payable == 0m);
                     db.SaveChanges();
-                    OrderRules.ReserveIngredients(db, order,
-                        PaymentMethod == "VNPay" && payable > 0m ?
-                            (DateTime?)DateTime.UtcNow.AddMinutes(OrderRules.VnPayHoldMinutes) : null, details);
+                    try
+                    {
+                        OrderRules.ReserveIngredients(db, order,
+                            PaymentMethod == "VNPay" && payable > 0m ?
+                                (DateTime?)DateTime.UtcNow.AddMinutes(OrderRules.VnPayHoldMinutes) : null, details);
+                    }
+                    catch (OrderRules.InsufficientStockException ex)
+                    {
+                        TempData["CartError"] = CheckoutStockMessage(ex, details, items);
+                        return RedirectToAction("Index", "Cart");
+                    }
                     transaction.Commit();
                 }
                 catch (InvalidOperationException ex)
@@ -330,6 +338,30 @@ namespace DoAnLapTrinhWeb.Controllers
             cartService.ClearCart();
             NotificationService.NotifyNewOrder(order.order_id);
             return RedirectToAction("Tracking", new { id = order.order_id });
+        }
+
+        private static string CheckoutStockMessage(OrderRules.InsufficientStockException shortage,
+            IReadOnlyList<OrderDetail> details, IReadOnlyList<CartItem> items)
+        {
+            var affected = new List<string>();
+            for (var index = 0; index < details.Count; index++)
+            {
+                var detail = details[index];
+                if (!shortage.DetailIds.Contains(detail.order_detail_id.Trim())) continue;
+
+                var item = items[index];
+                var toppings = new HashSet<string>(detail.OrderDetailToppings.Where(t =>
+                    string.Equals(t.ingredient_id?.Trim(), shortage.IngredientId, StringComparison.OrdinalIgnoreCase))
+                    .Select(t => t.topping_id.Trim()), StringComparer.OrdinalIgnoreCase);
+                var description = $"{item.ProductName} ({item.SizeName})";
+                if (toppings.Count > 0)
+                    description += " · Topping: " + string.Join(", ", item.Toppings
+                        .Where(t => toppings.Contains(t.ToppingId.Trim())).Select(t => t.ToppingName));
+                affected.Add(description);
+            }
+
+            return shortage.Message + " Kiểm tra trong giỏ: " + string.Join(" · ", affected.Distinct()) +
+                ". Bạn có thể đổi topping, bỏ món hoặc giảm số lượng rồi đặt lại.";
         }
 
         private Payment AddPayment(Order order, string method, bool paid)
@@ -587,6 +619,25 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.HasOrderBag = OrderRules.GetOrderBagId(db) != null;
 
             return View();
+        }
+
+        [HttpGet]
+        public JsonResult PosAvailability(string productId)
+        {
+            if (string.IsNullOrWhiteSpace(productId) || productId.Trim().Length > 10)
+                return Json(new { success = false }, JsonRequestBehavior.AllowGet);
+
+            productId = productId.Trim();
+            var stock = WarehouseStockService.GetSellableIssueStock(db);
+            var sizes = db.ProductSizes.Where(s => s.product_id == productId && s.status == "Active" &&
+                s.Product.status == "Available").ToList();
+            var toppings = db.Toppings.Where(t => t.status == "Active").ToList();
+            return Json(new
+            {
+                success = true,
+                sizeIds = OrderRules.AvailableMenuSizes(db, sizes, stock).Select(s => s.size_id.Trim()).ToArray(),
+                toppingIds = OrderRules.AvailableToppingIds(db, toppings, stock).ToArray()
+            }, JsonRequestBehavior.AllowGet);
         }
 
         // =========================================================

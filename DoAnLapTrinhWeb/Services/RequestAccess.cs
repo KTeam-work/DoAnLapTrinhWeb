@@ -111,10 +111,11 @@ namespace DoAnLapTrinhWeb.Services
                 case "TOPPING":
                 case "RECIPE":
                 case "VOUCHER":
-                case "REVIEW":
                     return "admin";
+                case "REVIEW":
+                    return action == "PRODUCT" ? null : "admin";
                 case "PRODUCT":
-                    return action == "SUBMITREVIEW" ? "user" : action == "DETAILS" ? null : "admin";
+                    return action == "SUBMITREVIEW" || action == "EDITREVIEW" ? "user" : action == "DETAILS" ? null : "admin";
                 case "CUSTOMER":
                     return action == "INDEX" || action == "DETAILS" || action == "ADDCUSTOMER" ||
                         action == "UPDATEPROFILE" || action == "SENDACCOUNTINVITATION" ? "staff" : "admin";
@@ -125,7 +126,7 @@ namespace DoAnLapTrinhWeb.Services
                 case "INVENTORY":
                     return "staff";
                 case "ORDER":
-                    return action == "INDEX" || action == "POS" || action == "CREATEPOSORDER" || action == "GETCUSTOMERINFO"
+                    return action == "INDEX" || action == "POS" || action == "POSAVAILABILITY" || action == "CREATEPOSORDER" || action == "GETCUSTOMERINFO"
                         ? "staff" : "user";
                 case "ORDERAPI":
                     return action == "UPDATESTATUS" ? "staff" : "user";

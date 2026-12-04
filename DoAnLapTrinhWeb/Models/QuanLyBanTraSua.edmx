@@ -52,6 +52,7 @@
           </Key>
           <Property Name="transaction_id" Type="nchar" MaxLength="10" Nullable="false" />
           <Property Name="warehouse_id" Type="int" Nullable="false" />
+          <Property Name="lot_id" Type="int" />
           <Property Name="ingredient_id" Type="nchar" MaxLength="10" Nullable="false" />
           <Property Name="po_detail_id" Type="nchar" MaxLength="10" />
           <Property Name="order_detail_id" Type="nchar" MaxLength="10" />
@@ -168,6 +169,10 @@
           <Property Name="rating" Type="int" Nullable="false" />
           <Property Name="comment" Type="nvarchar" MaxLength="1000" />
           <Property Name="created_at" Type="datetime" Nullable="false" />
+          <Property Name="updated_at" Type="datetime" />
+          <Property Name="admin_reply" Type="nvarchar" MaxLength="500" />
+          <Property Name="admin_reply_at" Type="datetime" />
+          <Property Name="admin_reply_by" Type="nchar" MaxLength="10" />
         </EntityType>
         <EntityType Name="Products">
           <Key>
@@ -980,6 +985,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           </Key>
           <Property Name="transaction_id" Type="String" MaxLength="10" FixedLength="true" Unicode="true" Nullable="false" />
           <Property Name="warehouse_id" Type="Int32" Nullable="false" />
+          <Property Name="lot_id" Type="Int32" />
           <Property Name="ingredient_id" Type="String" MaxLength="10" FixedLength="true" Unicode="true" Nullable="false" />
           <Property Name="po_detail_id" Type="String" MaxLength="10" FixedLength="true" Unicode="true" />
           <Property Name="order_detail_id" Type="String" MaxLength="10" FixedLength="true" Unicode="true" />
@@ -1104,6 +1110,10 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <Property Name="rating" Type="Int32" Nullable="false" />
           <Property Name="comment" Type="String" MaxLength="1000" FixedLength="false" Unicode="true" />
           <Property Name="created_at" Type="DateTime" Nullable="false" Precision="3" />
+          <Property Name="updated_at" Type="DateTime" Precision="3" />
+          <Property Name="admin_reply" Type="String" MaxLength="500" FixedLength="false" Unicode="true" />
+          <Property Name="admin_reply_at" Type="DateTime" Precision="3" />
+          <Property Name="admin_reply_by" Type="String" MaxLength="10" FixedLength="true" Unicode="true" />
           <NavigationProperty Name="Customer" Relationship="Self.FK__ProductRe__custo__3F115E1A" FromRole="ProductReviews" ToRole="Customers" />
           <NavigationProperty Name="Product" Relationship="Self.FK__ProductRe__produ__40058253" FromRole="ProductReviews" ToRole="Products" />
         </EntityType>
@@ -1971,6 +1981,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
               <MappingFragment StoreEntitySet="InventoryTransactions">
                 <ScalarProperty Name="transaction_id" ColumnName="transaction_id" />
                 <ScalarProperty Name="warehouse_id" ColumnName="warehouse_id" />
+                <ScalarProperty Name="lot_id" ColumnName="lot_id" />
                 <ScalarProperty Name="ingredient_id" ColumnName="ingredient_id" />
                 <ScalarProperty Name="po_detail_id" ColumnName="po_detail_id" />
                 <ScalarProperty Name="order_detail_id" ColumnName="order_detail_id" />
@@ -2080,6 +2091,10 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
                 <ScalarProperty Name="rating" ColumnName="rating" />
                 <ScalarProperty Name="comment" ColumnName="comment" />
                 <ScalarProperty Name="created_at" ColumnName="created_at" />
+                <ScalarProperty Name="updated_at" ColumnName="updated_at" />
+                <ScalarProperty Name="admin_reply" ColumnName="admin_reply" />
+                <ScalarProperty Name="admin_reply_at" ColumnName="admin_reply_at" />
+                <ScalarProperty Name="admin_reply_by" ColumnName="admin_reply_by" />
               </MappingFragment>
             </EntityTypeMapping>
           </EntitySetMapping>

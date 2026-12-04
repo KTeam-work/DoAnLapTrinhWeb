@@ -873,6 +873,54 @@ namespace DoAnLapTrinhWeb.Controllers
             }
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult EditReview(string product_id, int rating, string comment)
+        {
+            var userId = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(product_id) ||
+                product_id.Trim().Length > 10 || rating < 1 || rating > 5 || (comment?.Length ?? 0) > 500)
+                return Json(new { success = false, message = "Thông tin đánh giá không hợp lệ." });
+
+            var productId = product_id.Trim();
+            using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
+            {
+                var customer = db.Customers.FirstOrDefault(c => c.user_id == userId);
+                if (customer == null || !db.Products.Any(p => p.product_id == productId) ||
+                    !OrderRules.OwnedOrders(db, userId).Any(o => o.status == "Completed" &&
+                        o.OrderDetails.Any(d => d.product_id == productId)))
+                    return Json(new { success = false, message = "Bạn chỉ có thể sửa đánh giá món đã mua trong đơn hoàn tất." });
+
+                var review = db.ProductReviews.FirstOrDefault(r =>
+                    r.customer_id == customer.customer_id && r.product_id == productId);
+                if (review == null)
+                    return Json(new { success = false, message = "Không tìm thấy đánh giá để cập nhật." });
+
+                var updatedComment = comment?.Trim() ?? "";
+                if (review.rating == rating && string.Equals(review.comment ?? "", updatedComment, StringComparison.Ordinal))
+                    return Json(new { success = true, message = "Đánh giá không có thay đổi." });
+
+                db.Database.ExecuteSqlCommand(
+                    "INSERT INTO dbo.ProductReviewEditHistory (review_id, customer_id, previous_rating, previous_comment, edited_at) " +
+                    "VALUES (@p0, @p1, @p2, @p3, @p4)",
+                    review.review_id, customer.customer_id, review.rating, (object)review.comment ?? DBNull.Value, DateTime.Now);
+
+                review.rating = rating;
+                review.comment = updatedComment;
+                review.updated_at = DateTime.Now;
+                try
+                {
+                    db.SaveChanges();
+                    transaction.Commit();
+                    return Json(new { success = true, message = "Đã cập nhật đánh giá." });
+                }
+                catch (System.Data.Entity.Infrastructure.DbUpdateException)
+                {
+                    return Json(new { success = false, message = "Không thể cập nhật đánh giá. Vui lòng thử lại." });
+                }
+            }
+        }
+
         // =========================================================
         // DISPOSE DATABASE
         // =========================================================

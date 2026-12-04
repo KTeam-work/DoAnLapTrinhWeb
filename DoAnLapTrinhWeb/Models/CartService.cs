@@ -123,6 +123,14 @@ namespace DoAnLapTrinhWeb.Models
             MarkCartChanged();
         }
 
+        internal void UpdateItem(int index, CartItem item)
+        {
+            var cart = GetCart();
+            cart[index] = item;
+            HttpContext.Current.Session[CartSessionKey] = cart;
+            MarkCartChanged();
+        }
+
         // Xóa 1 dòng khỏi giỏ (theo vị trí)
         public void RemoveItem(int index)
         {

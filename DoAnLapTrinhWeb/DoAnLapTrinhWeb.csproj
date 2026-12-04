@@ -214,6 +214,7 @@
     <Compile Include="Models\Ingredient.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
+    <Compile Include="Models\InventoryLot.cs" />
     <Compile Include="Models\InventoryTransaction.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
@@ -444,6 +445,8 @@
     <Content Include="Views\Recipe\Index.cshtml" />
     <Content Include="Views\Inventory\Index.cshtml" />
     <Content Include="Views\Inventory\LichSuNhap.cshtml" />
+    <Content Include="Views\Inventory\TonTheoLo.cshtml" />
+    <Content Include="Views\Inventory\LichSuXuat.cshtml" />
     <Content Include="Views\Menu\Index.cshtml" />
     <Content Include="Views\Cart\Index.cshtml" />
     <Content Include="Views\Order\Checkout.cshtml" />
@@ -472,6 +475,9 @@
     <None Include="Database\20261203_IngredientIssueWarehouses.sql" />
     <None Include="Database\20261203_OrderPackaging.sql" />
     <None Include="Database\20261203_OrderStockReservations.sql" />
+    <None Include="Database\20261204_InventoryLots.sql" />
+    <None Include="Database\20261204_PurchaseOrderLots.sql" />
+    <None Include="Database\20261203_ProductReviewEnhancements.sql" />
     <None Include="Database\20261202_ToppingIngredients.sql" />
     <None Include="Database\20261202_RoleDescriptionsUnicode.sql" />
     <None Include="Database\20261202_ShiftNamesUnicode.sql" />

@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Data.Entity;
 using System.Data.Entity.Infrastructure;
 using System.Data.SqlClient;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Web.Mvc;
@@ -104,6 +105,87 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.TotalSuppliers = db.Suppliers.Count(s => s.status == "Active" || string.IsNullOrEmpty(s.status));
 
             return View(list);
+        }
+
+        [HttpGet]
+        public ActionResult TonTheoLo(int? warehouseId)
+        {
+            ViewBag.WarehouseFilter = GetWarehouseFilter(warehouseId);
+            ViewBag.WarehouseId = warehouseId;
+            ViewBag.Today = DateTime.Today;
+            var lots = db.Database.SqlQuery<InventoryLot>(
+                "SELECT l.lot_id AS Id, w.name AS Warehouse, i.name AS Ingredient, i.unit AS Unit, " +
+                "l.batch_no AS Batch, l.expiry_date AS Expiry, l.quantity_remaining AS Remaining, RTRIM(p.po_id) AS PurchaseOrderId " +
+                "FROM dbo.WarehouseIngredientLots l JOIN dbo.Warehouses w ON w.id = l.warehouse_id " +
+                "JOIN dbo.Ingredients i ON i.ingredient_id = l.ingredient_id " +
+                "LEFT JOIN dbo.PurchaseOrderDetails p ON p.po_detail_id = l.po_detail_id " +
+                "WHERE l.quantity_remaining > 0 AND (@p0 = 0 OR l.warehouse_id = @p0) " +
+                "ORDER BY w.name, i.name, CASE WHEN l.expiry_date IS NULL THEN 1 ELSE 0 END, l.expiry_date, l.lot_id",
+                warehouseId.GetValueOrDefault()).ToList();
+            return View(lots);
+        }
+
+        [HttpGet]
+        public ActionResult LichSuXuat(int? warehouseId, string orderId, int page = 1)
+        {
+            const int pageSize = 50;
+            page = Math.Max(1, Math.Min(page, int.MaxValue / pageSize));
+            orderId = orderId?.Trim() ?? "";
+            ViewBag.WarehouseFilter = GetWarehouseFilter(warehouseId);
+            ViewBag.WarehouseId = warehouseId;
+            ViewBag.OrderId = orderId;
+            ViewBag.PageNumber = page;
+
+            var issues = db.Database.SqlQuery<InventoryLotIssue>(
+                "SELECT t.created_at AS IssuedAt, RTRIM(d.order_id) AS OrderId, w.name AS Warehouse, " +
+                "i.name AS Ingredient, i.unit AS Unit, l.batch_no AS Batch, l.expiry_date AS Expiry, t.quantity AS Quantity " +
+                "FROM dbo.InventoryTransactions t JOIN dbo.Warehouses w ON w.id = t.warehouse_id " +
+                "JOIN dbo.Ingredients i ON i.ingredient_id = t.ingredient_id " +
+                "LEFT JOIN dbo.WarehouseIngredientLots l ON l.lot_id = t.lot_id " +
+                "LEFT JOIN dbo.OrderDetails d ON d.order_detail_id = t.order_detail_id " +
+                "WHERE t.type = 'OUT' AND (@p0 = 0 OR t.warehouse_id = @p0) AND (@p1 = N'' OR d.order_id = @p1) " +
+                "ORDER BY t.created_at DESC, t.transaction_id DESC OFFSET @p2 ROWS FETCH NEXT @p3 ROWS ONLY",
+                warehouseId.GetValueOrDefault(), orderId, (page - 1) * pageSize, pageSize + 1).ToList();
+
+            ViewBag.HasNextPage = issues.Count > pageSize;
+            return View(issues.Take(pageSize).ToList());
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult XacNhanLoTon(int lotId, string quantity, string batch, string expiry, int? warehouseId)
+        {
+            var actor = RequestAccess.UserId(Session);
+            batch = batch?.Trim();
+            if (lotId <= 0 || string.IsNullOrEmpty(actor) || string.IsNullOrWhiteSpace(batch) || batch.Length > 80 ||
+                !decimal.TryParse(quantity?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount) ||
+                amount <= 0 || amount > 999999999.999m || decimal.Round(amount, 3) != amount ||
+                !DateTime.TryParseExact(expiry, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiryDate) ||
+                expiryDate.Year < 1753)
+            {
+                TempData["LotError"] = "Nhập mã lô, hạn sử dụng và số lượng hợp lệ (tối đa 3 chữ số thập phân).";
+                return RedirectToAction("TonTheoLo", new { warehouseId });
+            }
+
+            using (var transaction = db.Database.BeginTransaction())
+            {
+                try
+                {
+                    WarehouseStockService.LockOrderStock(db);
+                    WarehouseStockService.VerifyOpeningLot(db, lotId, amount, batch, expiryDate, actor);
+                    transaction.Commit();
+                    TempData["LotSuccess"] = "Đã cập nhật thông tin lô tồn.";
+                }
+                catch (InvalidOperationException ex) { TempData["LotError"] = ex.Message; }
+                catch (SqlException) { TempData["LotError"] = "Không thể cập nhật lô tồn. Vui lòng thử lại."; }
+            }
+
+            return RedirectToAction("TonTheoLo", new { warehouseId });
+        }
+
+        private SelectList GetWarehouseFilter(int? warehouseId)
+        {
+            return new SelectList(db.Warehouses.OrderBy(w => w.name).ToList(), "id", "name", warehouseId);
         }
 
         [HttpPost]
@@ -225,7 +307,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 var warehouseName = po.warehouse_id.HasValue
                     ? db.Warehouses.Where(w => w.id == po.warehouse_id.Value).Select(w => w.name).FirstOrDefault()
                     : null;
-                var items = po.PurchaseOrderDetails.Select((d, idx) => new
+                var items = po.PurchaseOrderDetails.OrderBy(d => d.ingredient_id).ThenBy(d => d.po_detail_id).Select((d, idx) => new
                 {
                     stt = idx + 1,
                     pod_id = d.po_detail_id.Trim(),
@@ -352,6 +434,7 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 try
                 {
+                    WarehouseStockService.LockOrderStock(db);
                     var po = db.PurchaseOrders.SqlQuery(
                         "SELECT * FROM dbo.PurchaseOrders WITH (UPDLOCK, HOLDLOCK) WHERE po_id = @p0", request.poId.Trim()).SingleOrDefault();
                     if (po == null || po.status != "Pending")
@@ -369,10 +452,10 @@ namespace DoAnLapTrinhWeb.Controllers
                         var lot = lots[detail.po_detail_id.Trim()];
                         detail.batch_no = lot.batch_no.Trim();
                         detail.expiry_date = lot.expiry_date.Value.Date;
-                        WarehouseStockService.ReceiveStock(db, po.warehouse_id.Value, detail.ingredient_id, detail.quantity);
+                        var lotId = WarehouseStockService.ReceiveStock(db, po.warehouse_id.Value, detail);
                         WarehouseStockService.RecordTransaction(db, OrderRules.NewId("TX"), detail.ingredient_id,
                             po.warehouse_id.Value, detail.quantity, "IN", detail.po_detail_id, null,
-                            "Xác nhận nhập kho phiếu " + po.po_id.Trim(), userId, DateTime.Now);
+                            "Xác nhận nhập kho phiếu " + po.po_id.Trim(), userId, DateTime.Now, lotId);
                     }
 
                     po.status = "Completed";

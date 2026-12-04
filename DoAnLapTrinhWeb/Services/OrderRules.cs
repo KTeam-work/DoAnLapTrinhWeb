@@ -221,6 +221,19 @@ namespace DoAnLapTrinhWeb.Services
             ingredient != null && ingredient.status == "Active" && quantity > 0 &&
             stock.TryGetValue(ingredient.ingredient_id.Trim(), out var balance) && balance >= quantity;
 
+        internal static HashSet<string> AvailableToppingIds(QUANLYBANTRASUAEntities db, IReadOnlyCollection<Topping> toppings,
+            IReadOnlyDictionary<string, decimal> stock)
+        {
+            var ingredientIds = toppings.Where(t => t.ingredient_id != null).Select(t => t.ingredient_id).Distinct().ToArray();
+            var ingredients = db.Ingredients.Where(i => ingredientIds.Contains(i.ingredient_id)).ToList()
+                .ToDictionary(i => i.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            return new HashSet<string>(toppings.Where(t => t.ingredient_id == null ||
+                (ingredients.TryGetValue(t.ingredient_id.Trim(), out var ingredient) &&
+                    HasIssueStock(stock, ingredient, t.ingredient_quantity.GetValueOrDefault())))
+                .Select(t => t.topping_id.Trim()), StringComparer.OrdinalIgnoreCase);
+        }
+
         internal static void ReserveIngredients(QUANLYBANTRASUAEntities db, Order order, DateTime? expiresAtUtc = null,
             List<OrderDetail> details = null)
         {
@@ -228,7 +241,7 @@ namespace DoAnLapTrinhWeb.Services
 
             var reservations = ReadStockReservation(db, order.order_id);
             var movements = reservations.Count > 0 ? reservations : BuildStockMovements(db, order, details);
-            CheckIngredientsAvailable(db, order.order_id, movements);
+            CheckIngredientsAvailable(db, order.order_id, movements, DateTime.Today);
 
             var expiry = (object)expiresAtUtc ?? DBNull.Value;
             if (reservations.Count > 0)
@@ -269,7 +282,7 @@ namespace DoAnLapTrinhWeb.Services
             }).ToList();
         }
 
-        private static void CheckIngredientsAvailable(QUANLYBANTRASUAEntities db, string orderId, List<InventoryTransaction> movements)
+        private static void CheckIngredientsAvailable(QUANLYBANTRASUAEntities db, string orderId, List<InventoryTransaction> movements, DateTime today)
         {
             var inactive = movements.FirstOrDefault(m => m.Ingredient.status != "Active");
             if (inactive != null)
@@ -277,11 +290,11 @@ namespace DoAnLapTrinhWeb.Services
 
             foreach (var warehouse in movements.GroupBy(m => m.warehouse_id))
             {
-                var balances = WarehouseStockService.GetSellableStock(db, warehouse.Key, orderId);
+                var balances = WarehouseStockService.GetSellableStock(db, warehouse.Key, orderId, today);
                 foreach (var ingredient in warehouse.GroupBy(m => m.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase))
                 {
                     if (!balances.TryGetValue(ingredient.Key, out var quantity) || quantity < ingredient.Sum(m => m.quantity))
-                        throw InsufficientStock(db, ingredient.First());
+                        throw InsufficientStock(db, ingredient);
                 }
             }
         }
@@ -293,23 +306,18 @@ namespace DoAnLapTrinhWeb.Services
 
             var reservations = ReadStockReservation(db, order.order_id);
             var movements = reservations.Count > 0 ? reservations : BuildStockMovements(db, order, details);
-            CheckIngredientsAvailable(db, order.order_id, movements);
+            var now = DateTime.Now;
+            CheckIngredientsAvailable(db, order.order_id, movements, now.Date);
             foreach (var group in movements.GroupBy(m => new { m.warehouse_id, IngredientId = m.ingredient_id.Trim() })
                 .OrderBy(g => g.Key.IngredientId, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.Key.warehouse_id))
             {
                 var movement = group.First();
                 var updated = WarehouseStockService.TryDecreaseStock(db, movement.warehouse_id, group.Key.IngredientId, group.Sum(m => m.quantity));
-                if (updated == null) throw InsufficientStock(db, movement);
+                if (updated == null) throw InsufficientStock(db, group);
+                WarehouseStockService.IssueLots(db, group, actor, now);
                 if (updated.CrossedThreshold) NotificationService.AddLowStock(db, movement.Ingredient, updated.Remaining);
             }
 
-            var now = DateTime.Now;
-            foreach (var movement in movements)
-            {
-                movement.created_at = now;
-                movement.created_by = actor;
-            }
-            db.InventoryTransactions.AddRange(movements);
             ReleaseStockReservation(db, order.order_id);
             order.stock_consumed_at = now;
         }
@@ -324,10 +332,24 @@ namespace DoAnLapTrinhWeb.Services
             public string reason { get; set; }
         }
 
-        private static InvalidOperationException InsufficientStock(QUANLYBANTRASUAEntities db, InventoryTransaction movement)
+        private static InsufficientStockException InsufficientStock(QUANLYBANTRASUAEntities db, IEnumerable<InventoryTransaction> movements)
         {
+            var movement = movements.First();
             var name = db.Warehouses.Where(w => w.id == movement.warehouse_id).Select(w => w.name).FirstOrDefault();
-            return new InvalidOperationException($"{name ?? "Kho xuất"} không đủ nguyên liệu {movement.Ingredient.name}.");
+            return new InsufficientStockException($"{name ?? "Kho xuất"} không đủ nguyên liệu {movement.Ingredient.name} còn hạn và sẵn sàng để xuất.",
+                movement.ingredient_id.Trim(), movements.Select(m => m.order_detail_id));
+        }
+
+        internal sealed class InsufficientStockException : InvalidOperationException
+        {
+            internal InsufficientStockException(string message, string ingredientId, IEnumerable<string> detailIds) : base(message)
+            {
+                IngredientId = ingredientId;
+                DetailIds = new HashSet<string>(detailIds.Select(id => id.Trim()), StringComparer.OrdinalIgnoreCase);
+            }
+
+            internal string IngredientId { get; }
+            internal HashSet<string> DetailIds { get; }
         }
 
         private static IEnumerable<List<Recipe>> RecipeLinesForSize(IEnumerable<Recipe> recipes, string sizeId)

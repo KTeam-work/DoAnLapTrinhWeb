@@ -144,9 +144,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 var toppings = db.ProductToppings
                     .Where(pt => pt.product_id == id && pt.is_allowed && pt.Topping.status == "Active")
                     .Select(pt => pt.Topping).ToList();
-                var ingredientIds = toppings.Where(t => t.ingredient_id != null).Select(t => t.ingredient_id).Distinct().ToArray();
-                var ingredients = db.Ingredients.Where(i => ingredientIds.Contains(i.ingredient_id)).ToList()
-                    .ToDictionary(i => i.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
+                var availableToppings = OrderRules.AvailableToppingIds(db, toppings, stock);
 
                 return Json(new
                 {
@@ -166,9 +164,7 @@ namespace DoAnLapTrinhWeb.Controllers
                         Toppings = toppings.Select(t => new
                         {
                             ToppingId = t.topping_id.Trim(), ToppingName = t.name, Price = t.price,
-                            Available = t.ingredient_id == null ||
-                                (ingredients.TryGetValue(t.ingredient_id.Trim(), out var ingredient) &&
-                                 OrderRules.HasIssueStock(stock, ingredient, t.ingredient_quantity.GetValueOrDefault()))
+                            Available = availableToppings.Contains(t.topping_id.Trim())
                         }).ToList()
                     }
                 }, JsonRequestBehavior.AllowGet);
