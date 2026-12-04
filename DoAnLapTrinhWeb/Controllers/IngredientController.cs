@@ -126,6 +126,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 {
                     using (var transaction = db.Database.BeginTransaction())
                     {
+                        WarehouseStockService.LockOrderStock(db);
                         db.Ingredients.Add(ingredient);
                         db.SaveChanges();
 
@@ -134,9 +135,11 @@ namespace DoAnLapTrinhWeb.Controllers
                             var issueWarehouseId = ingredient.issue_warehouse_id.Value;
                             WarehouseStockService.IncreaseWarehouseStock(db, issueWarehouseId,
                                 ingredient.ingredient_id, ingredient.quantity_in_stock);
+                            var lotId = WarehouseStockService.AddLot(db, issueWarehouseId,
+                                ingredient.ingredient_id, ingredient.quantity_in_stock);
                             WarehouseStockService.RecordTransaction(db, OrderRules.NewId("TX"),
                                 ingredient.ingredient_id, issueWarehouseId, ingredient.quantity_in_stock,
-                                "IN", null, null, "Tồn kho khởi tạo", RequestAccess.UserId(Session), DateTime.Now);
+                                "IN", null, null, "Tồn kho khởi tạo", RequestAccess.UserId(Session), DateTime.Now, lotId);
                             db.SaveChanges();
                         }
 

@@ -160,7 +160,7 @@
             {
                 var orders = item.Orders?.ToList() ?? new List<DoAnLapTrinhWeb.Models.Order>();
                 decimal totalSpent = orders.Where(o => o.status == "Completed").Sum(o => (decimal?)o.total_amount) ?? 0;
-                string rank = (item.loyalty_point >= 1000 || totalSpent >= 10000000) ? "VIP" : ((item.loyalty_point >= 500 || totalSpent >= 5000000) ? "Gold" : "Standard");
+                string rank = MembershipRules.GetRank(item.loyalty_point, totalSpent);
                 var accountStatus = item.User?.status?.Trim();
                 bool locked = accountStatus == "Locked";
                 bool invitationPending = pendingInvitationIds?.Contains(item.customer_id.Trim()) == true;
@@ -337,14 +337,17 @@
                         <input type="date" id="addBirthday" class="form-control form-saas" max="@DateTime.Today.ToString("yyyy-MM-dd")">
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label text-muted small fw-semibold">Hạng thành viên khởi tạo</label>
-                        <select id="addRank" class="form-select form-saas">
-                            <option value="Standard">Standard Tier (0 điểm)</option>
-                            <option value="Gold">Gold Tier (Tặng 500 điểm)</option>
-                            <option value="VIP">VIP Tier (Tặng 1.000 điểm)</option>
-                        </select>
-                    </div>
+                    @if (userRole == "R01")
+                    {
+                        <div class="mb-3">
+                            <label for="addRank" class="form-label text-muted small fw-semibold">Hạng thành viên khởi tạo</label>
+                            <select id="addRank" class="form-select form-saas">
+                                <option value="Standard">Standard Tier (0 điểm)</option>
+                                <option value="Gold">Gold Tier (Tặng 500 điểm)</option>
+                                <option value="VIP">VIP Tier (Tặng 1.000 điểm)</option>
+                            </select>
+                        </div>
+                    }
                     <div class="d-flex justify-content-end gap-2 mt-4">
                         <button type="button" class="btn btn-glass-secondary rounded-3 px-3" data-bs-dismiss="modal">Hủy</button>
                         <button type="submit" class="btn btn-glass-primary rounded-3 px-4 fw-semibold">Lưu khách hàng</button>
@@ -446,7 +449,7 @@
     const phone = document.getElementById('addPhone').value.trim();
     const email = document.getElementById('addEmail').value.trim();
     const birthday = document.getElementById('addBirthday').value;
-    const rank = document.getElementById('addRank').value;
+    const rank = document.getElementById('addRank')?.value;
 
     $.ajax({
         url: '@Url.Action("AddCustomer", "Customer")',

@@ -16,6 +16,7 @@ namespace DoAnLapTrinhWeb.Models
     {
         public string transaction_id { get; set; }
         public int warehouse_id { get; set; }
+        public Nullable<int> lot_id { get; set; }
         public string ingredient_id { get; set; }
         public string po_detail_id { get; set; }
         public string order_detail_id { get; set; }

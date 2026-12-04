@@ -1,14 +1,17 @@
 @model IEnumerable<DoAnLapTrinhWeb.Models.Product>
 @{
     bool showFavorites = (ViewBag.ShowFavorites as bool?) ?? false;
-    bool canSaveFavorites = !string.IsNullOrWhiteSpace(Session["UserId"]?.ToString());
+    bool isSignedIn = !string.IsNullOrWhiteSpace(Session["UserId"]?.ToString());
+    bool canSaveFavorites = Session["StorefrontPreview"] == null && (Session["UserRole"] as string) == "R03";
+    bool canShop = Session["StorefrontPreview"] == null && (!isSignedIn || canSaveFavorites);
     string pageTitle = showFavorites ? "Món yêu thích" : "Thực đơn LumiTea";
     ViewBag.Title = pageTitle;
     Layout = "~/Views/Shared/_Layout.cshtml";
 
     var favoriteIds = ViewBag.FavoriteIds as HashSet<string>;
-    var inStockProducts = ViewBag.InStockProducts as HashSet<string>;
+    var menuPrices = (Dictionary<string, decimal>)ViewBag.MenuPrices;
     var categories = ViewBag.Categories as IEnumerable<DoAnLapTrinhWeb.Models.Category>;
+    var publicVouchers = ViewBag.PublicVouchers as List<DoAnLapTrinhWeb.Models.Voucher>;
     var loginUrl = Url.Action("Login", "Account", new { returnUrl = Url.Action(showFavorites ? "Favorites" : "Index", "Menu") });
 }
 
@@ -78,10 +81,27 @@
                         }
                     }
                 </ul>
-                <a class="btn favorite-list-link rounded-pill" href="@Url.Action("Favorites", "Menu")">
-                    <i class="bi bi-heart me-1" aria-hidden="true"></i> Món yêu thích
-                </a>
+                @if (canShop)
+                {
+                    <a class="btn favorite-list-link rounded-pill" href="@Url.Action("Favorites", "Menu")">
+                        <i class="bi bi-heart me-1" aria-hidden="true"></i> Món yêu thích
+                    </a>
+                }
             </div>
+        }
+
+        @if (publicVouchers != null && publicVouchers.Count > 0)
+        {
+            <section class="mb-4" aria-labelledby="public-voucher-heading">
+                <h2 class="h5" id="public-voucher-heading">Khuyến mãi đang áp dụng</h2>
+                <ul class="mb-0">
+                    @foreach (var voucher in publicVouchers)
+                    {
+                        var amount = voucher.type == "Percent" ? voucher.value.ToString("0.##") + "%" : voucher.value.ToString("N0") + " đ";
+                        <li><strong>@voucher.code</strong> giảm @amount@(voucher.min_order_amount > 0 ? " cho đơn từ " + voucher.min_order_amount.ToString("N0") + " đ" : "") đến @voucher.end_date.ToString("HH:mm dd/MM/yyyy")</li>
+                    }
+                </ul>
+            </section>
         }
 
         <!-- SẢN PHẨM LẤY TỪ MODEL -->
@@ -91,7 +111,7 @@
                 foreach (var product in Model)
                 {
                     var productId = product.product_id.Trim();
-                    var isAvailable = (inStockProducts?.Contains(productId) ?? false) &&
+                    var isAvailable = menuPrices.TryGetValue(productId, out var minPrice) &&
                         (!showFavorites || product.Category?.status == "Active");
                     var isFavorite = showFavorites || (favoriteIds?.Contains(productId) ?? false);
                     var opacityStyle = isAvailable ? "" : "opacity: 0.6;";
@@ -114,7 +134,7 @@
                                         <i class="bi @(isFavorite ? "bi-heart-fill" : "bi-heart")" aria-hidden="true"></i>
                                     </button>
                                 }
-                                else
+                                else if (canShop)
                                 {
                                     <a class="favorite-heart" href="@loginUrl" aria-label="Đăng nhập để lưu @product.name" title="Đăng nhập để lưu món">
                                         <i class="bi bi-heart" aria-hidden="true"></i>
@@ -127,12 +147,19 @@
                                     @product.description
                                 </p>
                                 <a class="small fw-semibold mb-3" style="color:#9b2941;text-decoration:none;" href="@Url.Action("Product", "Review", new { id = productId })">
-                                    <i class="bi bi-chat-square-heart me-1" aria-hidden="true"></i> Đọc đánh giá &amp; chia sẻ cảm nhận
+                                    <i class="bi bi-chat-square-heart me-1" aria-hidden="true"></i> @(canShop ? "Đọc đánh giá & chia sẻ cảm nhận" : "Đọc đánh giá")
                                 </a>
                                 <div class="mt-auto d-flex align-items-center justify-content-between">
-                                    <span class="price-text">@product.base_price.ToString("N0") <span class="fs-6 text-decoration-underline">đ</span></span>
-
                                     @if (isAvailable)
+                                    {
+                                        <span class="price-text">Từ @minPrice.ToString("N0") <span class="fs-6 text-decoration-underline">đ</span></span>
+                                    }
+
+                                    @if (!canShop && product.status == "Available")
+                                    {
+                                        <button type="button" class="btn btn-outline-secondary btn-sm btn-open-modal" data-id="@product.product_id">Xem chi tiết</button>
+                                    }
+                                    else if (isAvailable)
                                     {
                                         <!-- Truyền ProductId vào data-id để Modal dùng -->
                                         <button type="button" class="btn btn-add-cart px-3 btn-open-modal" data-id="@product.product_id" aria-label="Chọn @product.name">
@@ -160,10 +187,12 @@
             <div class="modal-content border-0 rounded-4 overflow-hidden">
 
                 <!-- Bọc form gửi sang CartController -->
-                <form id="addToCartForm" action="@Url.Action("Add", "Cart")" method="POST">
-                    @Html.AntiForgeryToken()
+                <form id="addToCartForm" action="@(canShop ? Url.Action("Add", "Cart") : null)" method="@(canShop ? "post" : null)">
+                    @if (canShop)
+                    {
+                        @Html.AntiForgeryToken()
+                    }
                     <input type="hidden" name="ProductId" id="modalProductId" value="" />
-                    <input type="hidden" name="BasePrice" id="modalBasePrice" value="0" />
 
                     <div class="modal-header border-0 pb-3">
                         <h5 class="modal-title" id="modalTitle">Đang tải...</h5>
@@ -172,38 +201,43 @@
 
                     <div class="modal-body p-4 bg-light">
                         <!-- SIZE SẼ ĐƯỢC TẠO TỪ JAVASCRIPT -->
-                        <h6 class="fw-bold mb-3"><i class="fa-solid fa-mug-hot me-2 text-muted"></i>Chọn Size (Bắt buộc)</h6>
+                        <h6 class="fw-bold mb-3"><i class="fa-solid fa-mug-hot me-2 text-muted"></i>@(canShop ? "Chọn Size (Bắt buộc)" : "Kích cỡ và giá")</h6>
                         <div class="d-flex flex-column gap-2 mb-4" id="modalSizeContainer">
                             <div class="text-center text-muted small">Đang tải...</div>
                         </div>
 
                         <!-- TOPPING SẼ ĐƯỢC TẠO TỪ JAVASCRIPT -->
-                        <h6 class="fw-bold mb-3"><i class="fa-solid fa-ice-cream me-2 text-muted"></i>Thêm Topping (Tùy chọn)</h6>
+                        <h6 class="fw-bold mb-3"><i class="fa-solid fa-ice-cream me-2 text-muted"></i>@(canShop ? "Thêm Topping (Tùy chọn)" : "Topping")</h6>
                         <div class="d-flex flex-column gap-2 mb-3" id="modalToppingContainer">
                             <div class="text-center text-muted small">Đang tải...</div>
                         </div>
 
-                        <div class="mb-3">
-                            <label class="form-label fw-bold small">Ghi chú cho quán</label>
-                            <input type="text" class="form-control" name="Note" id="modalNote" placeholder="Ít đá, ít ngọt...">
-                        </div>
-
-                        <div class="d-flex align-items-center justify-content-between">
-                            <div class="input-group" style="width: 120px;">
-                                <button class="btn btn-outline-secondary" type="button" id="btnMinus">-</button>
-                                <input type="text" class="form-control text-center fw-bold" name="Quantity" id="modalQuantity" value="1" readonly>
-                                <button class="btn btn-outline-secondary" type="button" id="btnPlus">+</button>
+                        @if (canShop)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label fw-bold small">Ghi chú cho quán</label>
+                                <input type="text" class="form-control" name="Note" id="modalNote" placeholder="Ít đá, ít ngọt...">
                             </div>
-                            <!-- Vùng hiển thị tổng tiền -->
-                            <h4 class="menu-total fw-bold m-0" id="modalTotalPrice">0 đ</h4>
-                        </div>
+
+                            <div class="d-flex align-items-center justify-content-between">
+                                <div class="input-group" style="width: 120px;">
+                                    <button class="btn btn-outline-secondary" type="button" id="btnMinus">-</button>
+                                    <input type="text" class="form-control text-center fw-bold" name="Quantity" id="modalQuantity" value="1" readonly>
+                                    <button class="btn btn-outline-secondary" type="button" id="btnPlus">+</button>
+                                </div>
+                                <h4 class="menu-total fw-bold m-0" id="modalTotalPrice">0 đ</h4>
+                            </div>
+                        }
                     </div>
 
-                    <div class="modal-footer border-0 p-3 bg-white">
-                        <button id="modalAddToCart" type="submit" class="btn btn-menu-order w-100 py-2 fs-5" disabled>
-                            Thêm vào giỏ hàng
-                        </button>
-                    </div>
+                    @if (canShop)
+                    {
+                        <div class="modal-footer border-0 p-3 bg-white">
+                            <button id="modalAddToCart" type="submit" class="btn btn-menu-order w-100 py-2 fs-5" disabled>
+                                Thêm vào giỏ hàng
+                            </button>
+                        </div>
+                    }
                 </form>
 
             </div>
@@ -302,6 +336,7 @@
 
             // 3. TÍNH NĂNG MODAL VÀ TÍNH TIỀN
             var orderModal = new bootstrap.Modal(document.getElementById('orderModal'));
+            var canShop = @Html.Raw(canShop ? "true" : "false");
 
             // Khi bấm nút dấu (+) trên thẻ sản phẩm
             $('.btn-open-modal').click(function () {
@@ -327,20 +362,19 @@
 
                             // Gắn data cơ bản vào Modal
                             $('#modalProductId').val(data.ProductId);
-                            $('#modalBasePrice').val(data.BasePrice);
                             $('#modalTitle').text(data.Name);
 
                             // Render danh sách Size
                             var sizeHtml = '';
                             var hasAvailableSize = false;
                             $.each(data.Sizes, function (index, size) {
-                                var selection = size.Available ? (hasAvailableSize ? '' : 'checked') : 'disabled';
+                                var selection = canShop && size.Available ? (hasAvailableSize ? '' : 'checked') : 'disabled';
                                 hasAvailableSize = hasAvailableSize || size.Available;
-                                var status = size.Available ? `+ ${size.PriceAdd.toLocaleString('vi-VN')} đ` : 'Hết hàng';
+                                var status = size.Available ? `${size.Price.toLocaleString('vi-VN')} đ` : 'Hết hàng';
                                 sizeHtml += `
                                             <label class="d-flex justify-content-between align-items-center p-3 bg-white rounded-3 border shadow-sm cursor-pointer size-label">
                                                 <div class="form-check m-0">
-                                                    <input class="form-check-input calc-trigger" type="radio" name="SizeId" value="${size.SizeId}" data-price="${size.PriceAdd}" ${selection}>
+                                                    <input class="form-check-input calc-trigger" type="radio" name="SizeId" value="${size.SizeId}" data-price="${size.Price}" ${selection}>
                                                     <span class="form-check-label fw-semibold">${size.SizeName}</span>
                                                 </div>
                                                 <span class="small ${size.Available ? 'text-muted' : 'text-danger'}">${status}</span>
@@ -356,11 +390,12 @@
                                 toppingHtml = '<span class="text-muted small">Không có topping cho món này.</span>';
                             } else {
                                 $.each(data.Toppings, function (index, topping) {
-                                    var status = topping.Available ? `+ ${topping.Price.toLocaleString('vi-VN')} đ` : 'Hết hàng';
+                                    var status = topping.Available ? `+ ${topping.Price.toLocaleString('vi-VN')} đ` :
+                                        (topping.HasIngredient ? 'Hết hàng' : 'Tạm chưa có');
                                     toppingHtml += `
                                                 <label class="d-flex justify-content-between align-items-center p-2 px-3 bg-white rounded-3 border cursor-pointer">
                                                     <div class="form-check m-0">
-                                                        <input class="form-check-input calc-trigger" type="checkbox" name="ToppingIds" value="${topping.ToppingId}" data-price="${topping.Price}" ${topping.Available ? '' : 'disabled'}>
+                                                        <input class="form-check-input calc-trigger" type="checkbox" name="ToppingIds" value="${topping.ToppingId}" data-price="${topping.Price}" ${canShop && topping.Available ? '' : 'disabled'}>
                                                         <span class="form-check-label">${topping.ToppingName}</span>
                                                     </div>
                                                     <span class="small ${topping.Available ? 'text-muted' : 'text-danger'}">${status}</span>
@@ -371,7 +406,7 @@
                             $('#modalToppingContainer').html(toppingHtml);
 
                             // Tính lại tổng tiền ban đầu
-                            calculateTotal();
+                            if (canShop) calculateTotal();
 
                             // Hiển thị Modal
                             orderModal.show();
@@ -385,14 +420,20 @@
                 });
             });
 
-            // Hàm tính tổng tiền (BasePrice + Size Price + Sum Topping Price) * Quantity
+            var openProductId = @Html.Raw(System.Web.Helpers.Json.Encode(ViewBag.OpenProductId));
+            if (openProductId) {
+                $('.btn-open-modal').filter(function () {
+                    return String($(this).data('id')).trim() === openProductId;
+                }).first().trigger('click');
+            }
+
+            // Thành tiền là giá size cộng topping, nhân với số lượng.
             function calculateTotal() {
                 var selectedSize = $('#modalSizeContainer input[name="SizeId"]:checked');
                 if (!selectedSize.length) {
                     $('#modalTotalPrice').text('—');
                     return;
                 }
-                var basePrice = parseFloat($('#modalBasePrice').val()) || 0;
                 var quantity = parseInt($('#modalQuantity').val()) || 1;
 
                 // Lấy tiền size đang chọn
@@ -405,7 +446,7 @@
                 });
 
                 // Cập nhật lên UI
-                var total = (basePrice + sizePrice + toppingPrice) * quantity;
+                var total = (sizePrice + toppingPrice) * quantity;
                 $('#modalTotalPrice').text(total.toLocaleString('vi-VN') + ' đ');
             }
 

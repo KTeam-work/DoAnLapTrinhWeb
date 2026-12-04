@@ -339,11 +339,7 @@
                             .GroupBy(size => size.definition_id).Select(items => new { DefinitionId = items.Key, Price = items.First().price_add });
 
                         string catName = product.Category != null ? product.Category.category_name : "Khác";
-                        int toppingCount = product.ProductToppings != null ? product.ProductToppings.Count : 0;
-
-                        string toppingNames = product.ProductToppings != null && product.ProductToppings.Any()
-                            ? string.Join(", ", product.ProductToppings.Select(t => t.Topping != null ? t.Topping.name : "Topping"))
-                            : "Chưa có topping đi kèm";
+                        var toppingIds = product.ProductToppings.Where(t => t.is_allowed).Select(t => t.topping_id.Trim());
 
                         string imgUrl = !string.IsNullOrWhiteSpace(product.image_url) ? Url.Content(product.image_url) : "";
 
@@ -357,8 +353,7 @@
                              data-image="@imgUrl"
                              data-can-delete="@(!protectedIds.Contains(pId) ? "true" : "false")"
                              data-size-prices="@System.Web.Helpers.Json.Encode(priceRows)"
-                             data-toppings="@toppingNames"
-                             data-topping-count="@toppingCount"
+                             data-topping-ids="@System.Web.Helpers.Json.Encode(toppingIds)"
                              data-review-count="@(product.ProductReviews != null ? product.ProductReviews.Count : 0)">
 
                             <div class="pos-item-thumb">
@@ -495,17 +490,8 @@
 
                         <!-- Card Topping đi kèm -->
                         <div class="pos-card">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="pos-label mb-0">Topping đi kèm</span>
-                                <span id="detailToppingBadge" class="badge bg-success-subtle text-success">
-                                    @(firstProduct.ProductToppings?.Count ?? 0) loại
-                                </span>
-                            </div>
-                            <div id="detailToppingList" style="font-size: 13px; color: #4a5c55; line-height: 1.6;">
-                                @(firstProduct.ProductToppings != null && firstProduct.ProductToppings.Any()
-                                    ? string.Join(", ", firstProduct.ProductToppings.Select(t => t.Topping?.name ?? "Topping"))
-                                    : "Chưa có topping đi kèm")
-                            </div>
+                            <div class="pos-label mb-2">Topping đi kèm</div>
+                            @Html.Partial("_ToppingFields", activeToppings, new ViewDataDictionary { { "ToppingGroup", "editToppingOptions" }, { "ProductToppings", firstProduct.ProductToppings } })
                         </div>
 
                         <!-- Card Thao tác nhanh -->
@@ -659,23 +645,7 @@
                     <!-- TOPPING -->
                     <div class="mt-4">
                         <h6 style="color:#20584f;font-weight:700;"><i class="bi bi-stars me-1"></i> Topping đi kèm</h6>
-                        <div class="row g-2 mt-1">
-                            @if (activeToppings.Count == 0)
-                            {
-                                <div class="col-12 text-muted small">Chưa có topping đang bán.</div>
-                            }
-                            @foreach (var topping in activeToppings)
-                            {
-                                var toppingId = topping.topping_id.Trim();
-                                var optionId = "newTopping_" + toppingId;
-                                <div class="col-md-4">
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" name="toppingIds" value="@toppingId" id="@optionId" />
-                                        <label class="form-check-label" for="@optionId">@topping.name</label>
-                                    </div>
-                                </div>
-                            }
-                        </div>
+                        @Html.Partial("_ToppingFields", activeToppings, new ViewDataDictionary { { "ToppingGroup", "newToppingOptions" } })
                     </div>
                 </form>
             </div>
@@ -711,8 +681,10 @@
         ProductSizePrices.load("editSizePrices", JSON.parse(data.sizePrices));
         setProductStatus(data.status === "Available" ? "Available" : "Unavailable");
 
-        document.getElementById("detailToppingBadge").innerText = (data.toppingCount || 0) + " loại";
-        document.getElementById("detailToppingList").innerText = data.toppings || "Chưa có topping đi kèm";
+        const toppingIds = new Set(JSON.parse(data.toppingIds).map(id => id.toUpperCase()));
+        document.querySelectorAll('#editToppingOptions input[name="toppingIds"]').forEach(input => {
+            input.checked = toppingIds.has(input.value.toUpperCase());
+        });
         document.getElementById("detailReviewCount").innerText = data.reviewCount || 0;
 
         const detailUrl = '@Url.Action("Details", "Product")' + '?id=' + encodeURIComponent(data.id);
@@ -804,6 +776,11 @@
         formData.append("status", status);
         formData.append("description", description);
         if (ProductSizePrices.append("editSizePrices", formData) < 0) return;
+
+        formData.append("updateToppings", "true");
+        document.querySelectorAll('#editToppingOptions input[name="toppingIds"]:checked').forEach(input => {
+            formData.append("toppingIds", input.value);
+        });
 
         try {
             let response = await fetch('@Url.Action("Edit", "Product")', {

@@ -20,6 +20,10 @@ namespace DoAnLapTrinhWeb.Models
         public int rating { get; set; }
         public string comment { get; set; }
         public System.DateTime created_at { get; set; }
+        public Nullable<System.DateTime> updated_at { get; set; }
+        public string admin_reply { get; set; }
+        public Nullable<System.DateTime> admin_reply_at { get; set; }
+        public string admin_reply_by { get; set; }
     
         public virtual Customer Customer { get; set; }
         public virtual Product Product { get; set; }

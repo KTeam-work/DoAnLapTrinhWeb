@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using System.Web;
+using Newtonsoft.Json;
 
 namespace DoAnLapTrinhWeb.Models
 {
@@ -29,6 +30,47 @@ namespace DoAnLapTrinhWeb.Models
             TrackVnPayCheckout(orderId);
         }
 
+        internal void SaveForLogout(QUANLYBANTRASUAEntities db, string userId)
+        {
+            var cart = GetCart();
+            var payload = JsonConvert.SerializeObject(new SavedCart { Items = cart, Pending = PendingCheckout });
+            db.Database.ExecuteSqlCommand(@"
+                MERGE dbo.CustomerCartDrafts WITH (HOLDLOCK) AS saved
+                USING (SELECT @p0 AS user_id, @p1 AS payload) AS currentCart
+                    ON saved.user_id = currentCart.user_id
+                WHEN MATCHED THEN UPDATE SET payload = currentCart.payload, updated_at = SYSUTCDATETIME()
+                WHEN NOT MATCHED THEN INSERT (user_id, payload) VALUES (currentCart.user_id, currentCart.payload);",
+                userId, payload);
+        }
+
+        internal void RestoreForLogin(QUANLYBANTRASUAEntities db, string userId, List<CartItem> guestCart)
+        {
+            var savedJson = db.Database.SqlQuery<string>("DELETE FROM dbo.CustomerCartDrafts OUTPUT deleted.payload WHERE user_id = @p0", userId).SingleOrDefault();
+            var saved = string.IsNullOrEmpty(savedJson) ? null : JsonConvert.DeserializeObject<SavedCart>(savedJson);
+            var pending = saved?.Pending;
+            var items = saved?.Items ?? new List<CartItem>();
+            if (pending != null && db.Payments.Any(p => p.order_id == pending.OrderId && p.Order.user_id == userId &&
+                p.payment_method == "VNPay" && p.payment_status == "Paid" && p.Order.status != "Cancelled"))
+            {
+                if (!pending.CartChanged) items = new List<CartItem>();
+                pending = null;
+            }
+
+            HttpContext.Current.Session[CartSessionKey] = items;
+            PendingCheckout = pending;
+            foreach (var item in guestCart)
+            {
+                if (items.Count >= 100) break;
+                AddItem(item);
+            }
+        }
+
+        internal void ResetSessionCart()
+        {
+            HttpContext.Current.Session.Remove(CartSessionKey);
+            PendingCheckout = null;
+        }
+
         internal void CompleteVnPayCheckout(string orderId)
         {
             var checkout = PendingCheckout;
@@ -55,6 +97,21 @@ namespace DoAnLapTrinhWeb.Models
                 cart = new List<CartItem>();
                 HttpContext.Current.Session[CartSessionKey] = cart;
             }
+            return cart;
+        }
+
+        internal List<CartItem> GetCartWithCurrentSizePrices(QUANLYBANTRASUAEntities db)
+        {
+            var cart = GetCart();
+            if (cart.Count == 0) return cart;
+
+            var ids = cart.Select(item => item.SizeId.Trim()).Distinct().ToArray();
+            var prices = db.ProductSizes.Where(size => ids.Contains(size.size_id) && size.status == "Active")
+                .Select(size => new { size.size_id, size.price_add }).ToList()
+                .ToDictionary(size => size.size_id.Trim(), size => size.price_add, System.StringComparer.OrdinalIgnoreCase);
+            foreach (var item in cart)
+                if (prices.TryGetValue(item.SizeId.Trim(), out var price)) item.SizePrice = price;
+            HttpContext.Current.Session[CartSessionKey] = cart;
             return cart;
         }
 
@@ -123,6 +180,14 @@ namespace DoAnLapTrinhWeb.Models
             MarkCartChanged();
         }
 
+        internal void UpdateItem(int index, CartItem item)
+        {
+            var cart = GetCart();
+            cart[index] = item;
+            HttpContext.Current.Session[CartSessionKey] = cart;
+            MarkCartChanged();
+        }
+
         // Xóa 1 dòng khỏi giỏ (theo vị trí)
         public void RemoveItem(int index)
         {
@@ -146,6 +211,12 @@ namespace DoAnLapTrinhWeb.Models
         {
             public string OrderId { get; set; }
             public bool CartChanged { get; set; }
+        }
+
+        private sealed class SavedCart
+        {
+            public List<CartItem> Items { get; set; }
+            public VnPayCheckout Pending { get; set; }
         }
     }
 }

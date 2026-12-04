@@ -8,7 +8,7 @@ document.addEventListener('click', async function (event) {
     try {
         const confirmation = inviting ? 'Gửi thông tin đăng nhập và liên kết đặt mật khẩu cho khách hàng?'
             : locked ? 'Khóa tài khoản này và gửi email thông báo cho khách hàng?'
-            : 'Mở khóa để khách hàng có thể đăng nhập lại?';
+            : 'Mở khóa tài khoản và gửi email thông báo cho khách hàng?';
         const confirmed = await AppDialog.confirm(confirmation);
         if (!confirmed) return;
 

@@ -1,0 +1,94 @@
+@model IList<DoAnLapTrinhWeb.Models.InventoryLot>
+
+@{
+    ViewBag.Title = "Tồn kho theo lô";
+    Layout = (Session["UserRole"] as string)?.Trim() == "R02"
+        ? "~/Views/Shared/_StaffLayout.cshtml" : "~/Views/Shared/_AdminLayout.cshtml";
+    var today = (DateTime)ViewBag.Today;
+    var warehouseId = (int?)ViewBag.WarehouseId;
+}
+
+<div class="container-fluid px-4 mt-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <h1 class="h4 fw-bold text-success mb-0">Tồn kho theo lô</h1>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="@Url.Action("ChuyenKho", new { sourceWarehouseId = warehouseId })" class="btn btn-primary">Lập phiếu chuyển kho</a>
+            <a href="@Url.Action("LichSuXuat", new { warehouseId })" class="btn btn-outline-success">Lịch sử xuất kho</a>
+        </div>
+    </div>
+
+    <form method="get" action="@Url.Action("TonTheoLo")" class="row g-2 align-items-end mb-4">
+        <div class="col-sm-6 col-lg-4">
+            <label for="warehouseId" class="form-label">Kho</label>
+            @Html.DropDownList("warehouseId", (SelectList)ViewBag.WarehouseFilter, "Tất cả kho", new { @class = "form-select" })
+        </div>
+        <div class="col-auto"><button class="btn btn-success" type="submit">Lọc</button></div>
+    </form>
+
+    @if (TempData["LotSuccess"] is string)
+    {
+        <div class="alert alert-success" role="status">@TempData["LotSuccess"]</div>
+    }
+    @if (TempData["LotError"] is string)
+    {
+        <div class="alert alert-danger" role="alert">@TempData["LotError"]</div>
+    }
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr><th>Kho</th><th>Nguyên liệu</th><th>Mã lô</th><th>Hạn dùng</th><th>Còn lại</th><th>Trạng thái</th></tr>
+                </thead>
+                <tbody>
+                    @if (Model.Count == 0)
+                    {
+                        <tr><td colspan="6" class="text-center text-muted py-4">Không có lô còn tồn trong kho đã chọn.</td></tr>
+                    }
+                    @foreach (var lot in Model)
+                    {
+                        <tr>
+                            <td>@lot.Warehouse</td>
+                            <td>@lot.Ingredient</td>
+                            <td>
+                                <strong>@(lot.Batch ?? "—")</strong>
+                                @if (lot.PurchaseOrderId != null)
+                                {
+                                    <div class="small text-muted">Phiếu @lot.PurchaseOrderId</div>
+                                }
+                            </td>
+                            <td class="text-nowrap">@(lot.Expiry?.ToString("dd/MM/yyyy") ?? "—")</td>
+                            <td class="text-nowrap">@lot.Remaining.ToString("0.###") @lot.Unit</td>
+                            <td>
+                                @if (!lot.Expiry.HasValue)
+                                {
+                                    <details>
+                                        <summary class="text-primary">Chưa xác định lô</summary>
+                                        <p class="small text-muted mt-2 mb-1">Đối chiếu mã lô và hạn dùng trên hàng thực tế. Phần tồn chưa xác nhận chưa dùng để pha chế.</p>
+                                        <form method="post" action="@Url.Action("XacNhanLoTon")" class="mt-2">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="lotId" value="@lot.Id" />
+                                            <input type="hidden" name="warehouseId" value="@warehouseId" />
+                                            <input name="batch" class="form-control form-control-sm mb-2" placeholder="Mã lô" aria-label="Mã lô" maxlength="80" required />
+                                            <input type="date" name="expiry" class="form-control form-control-sm mb-2" aria-label="Hạn sử dụng" required />
+                                            <input type="number" name="quantity" class="form-control form-control-sm mb-2" placeholder="Số lượng" aria-label="Số lượng" min="0.001" max="@lot.Remaining.ToString(System.Globalization.CultureInfo.InvariantCulture)" step="0.001" required />
+                                            <button type="submit" class="btn btn-sm btn-outline-success">Xác nhận lô</button>
+                                        </form>
+                                    </details>
+                                }
+                                else if (lot.Expiry.Value < today)
+                                {
+                                    <span class="badge bg-danger">Quá hạn</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success">Còn hạn</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

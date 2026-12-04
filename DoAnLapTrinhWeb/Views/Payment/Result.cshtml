@@ -4,6 +4,7 @@
     string status = ViewBag.PaymentStatus;
     decimal amount = ViewBag.Amount;
     bool isVnPay = ViewBag.IsVnPay == true;
+    bool autoRecheckVNPay = ViewBag.AutoRecheckVNPay == true;
     DateTime? paidAt = ViewBag.PaidAt as DateTime?;
 }
 
@@ -17,12 +18,17 @@
             }
             @if (status == "Success")
             {
-                <h1 class="h4 fw-bold text-success">Đã xác nhận thanh toán</h1>
+                <h1 class="h4 fw-bold text-success">Thanh toán thành công</h1>
+            }
+            else if (status == "VNPayReportedSuccess")
+            {
+                <h1 class="h4 fw-bold text-success">Thanh toán thành công</h1>
+                <p class="text-muted">VNPay đã báo thanh toán thành công. Cửa hàng đang đồng bộ đơn hàng.</p>
             }
             else if (status == "Cancelled")
             {
                 <h1 class="h4 fw-bold">Đơn hàng đã hủy</h1>
-                if (paidAt.HasValue)
+                if (paidAt.HasValue || autoRecheckVNPay)
                 {
                     <p class="text-muted">Cửa hàng cần đối soát khoản thanh toán của đơn này.</p>
                 }
@@ -51,7 +57,16 @@
                     <dt>Mã giao dịch</dt><dd>@ViewBag.TransactionCode</dd>
                 }
             </dl>
-            @if (status == "Pending")
+            @if (autoRecheckVNPay || (status == "Pending" && isVnPay))
+            {
+                <form method="post" action="@Url.Action("RecheckVNPay", "Payment")" id="vnpayRecheckForm"
+                      data-result-url="@Url.Action("Result", "Payment", new { orderId })">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="orderId" value="@orderId" />
+                    <button type="submit" class="btn btn-sub d-block w-100">Kiểm tra lại</button>
+                </form>
+            }
+            else if (status == "Pending")
             {
                 <a class="btn btn-sub d-block" href="@Url.Action("Result", "Payment", new { orderId })">Kiểm tra lại</a>
             }
@@ -64,3 +79,29 @@
         </div>
     </div>
 </div>
+
+@if (autoRecheckVNPay)
+{
+    <script>
+        (async function () {
+            const form = document.getElementById('vnpayRecheckForm');
+            const body = new URLSearchParams(new FormData(form));
+            body.set('statusOnly', 'true');
+            for (let attempt = 0; attempt < 5; attempt++) {
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                try {
+                    const response = await fetch(form.action, {
+                        method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: body
+                    });
+                    if (!response.ok) return;
+                    if ((await response.json()).finalized) {
+                        window.location.replace(form.dataset.resultUrl);
+                        return;
+                    }
+                } catch {
+                    return;
+                }
+            }
+        })();
+    </script>
+}

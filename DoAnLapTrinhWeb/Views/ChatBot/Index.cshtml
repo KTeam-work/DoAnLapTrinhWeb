@@ -62,6 +62,7 @@
 
         .bubble-bot {
             background: #f8d7da;
+            white-space: pre-line;
         }
     </style>
 </head>
@@ -70,12 +71,12 @@
         <div class="chat-header">Trợ Lý Ảo Quán Trà Sữa 🧋</div>
         <div class="chat-box" id="chatBox">
             <div class="msg-bot">
-                <span class="bubble bubble-bot">Xin chào! Em có thể giúp gì cho bạn? Bạn có thể hỏi gu vị (thanh mát, béo ngậy), hỏi giá món hoặc kiểm tra mã đơn hàng nhé!</span>
+                <span class="bubble bubble-bot">Xin chào! Em có thể gợi ý món hợp khẩu vị, tra giá và kiểm tra tình trạng đơn hàng.</span>
             </div>
         </div>
         <div class="chat-input">
             <div class="input-group">
-                <input type="text" id="userMessage" class="form-control" placeholder="Nhập câu hỏi... (ví dụ: món nào thanh nhiệt, giá trà đào)" />
+                <input type="text" id="userMessage" class="form-control" maxlength="2000" placeholder="Ví dụ: Nay nắng nóng nên uống gì?" />
                 <span class="input-group-btn">
                     <button id="sendBtn" class="btn btn-warning" onclick="sendMsg()">Gửi</button>
                 </span>
@@ -85,25 +86,39 @@
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script>
+        function appendMessage(text, isUser) {
+            var kind = isUser ? 'user' : 'bot';
+            var bubble = $('<span>').addClass('bubble bubble-' + kind);
+            var parts = isUser ? [text] : text.split('/Menu/Index');
+            parts.forEach(function (part, index) {
+                if (index > 0) bubble.append($('<a>').attr('href', '@Url.Action("Index", "Menu")').text('Xem thực đơn'));
+                bubble.append(document.createTextNode(part));
+            });
+            $('#chatBox').append($('<div>').addClass('msg-' + kind).append(bubble));
+            scrollBottom();
+        }
+
         function sendMsg() {
             var msg = $("#userMessage").val().trim();
-            if (!msg) return;
+            var sendButton = $('#sendBtn');
+            if (!msg || sendButton.prop('disabled')) return;
 
-            $("#chatBox").append("<div class='msg-user'><span class='bubble bubble-user'><b>Bạn:</b> " + msg + "</span></div>");
+            appendMessage(msg, true);
             $("#userMessage").val("");
-            scrollBottom();
+            sendButton.prop('disabled', true);
 
             $.ajax({
                 url: '/ChatBot/Ask',
                 type: 'POST',
                 data: { userMessage: msg },
                 success: function (res) {
-                    $("#chatBox").append("<div class='msg-bot'><span class='bubble bubble-bot'><b>Bot:</b> " + res.reply + "</span></div>");
-                    scrollBottom();
+                    appendMessage(res.reply, false);
                 },
                 error: function () {
-                    $("#chatBox").append("<div class='msg-bot'><span class='bubble bubble-bot' style='color:red;'>Lỗi: Không thể xử lý yêu cầu lúc này.</span></div>");
-                    scrollBottom();
+                    appendMessage('Chưa thể xử lý yêu cầu lúc này. Bạn thử lại nhé.', false);
+                },
+                complete: function () {
+                    sendButton.prop('disabled', false);
                 }
             });
         }

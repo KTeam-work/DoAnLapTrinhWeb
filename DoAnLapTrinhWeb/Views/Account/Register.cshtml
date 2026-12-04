@@ -44,6 +44,7 @@
     .tv1-form input[type="text"],
     .tv1-form input[type="password"],
     .tv1-form input[type="email"],
+    .tv1-form input[type="tel"],
     .tv1-form input[type="date"] {
         width: 100%;
         padding: 10px 14px;
@@ -156,18 +157,19 @@
             @Html.TextBox("Email", "", new { type = "email", placeholder = "ban@email.com", required = "required",
                 maxlength = AccountEmailAddress.MaxLength, pattern = AccountEmailAddress.Pattern, title = AccountEmailAddress.FormatError })
 
-            <label for="Phone">Số điện thoại</label>
-            @Html.TextBox("Phone", "", new { type = "tel", inputmode = "numeric", maxlength = CustomerPhone.Length, pattern = CustomerPhone.Pattern, title = CustomerPhone.FormatError, placeholder = "09xxxxxxxx" })
+            <label for="Phone">Số điện thoại (không bắt buộc)</label>
+            @Html.TextBox("Phone", "", new { type = "tel", inputmode = "numeric", autocomplete = "tel-national", maxlength = CustomerPhone.Length, pattern = CustomerPhone.Pattern, title = CustomerPhone.FormatError, placeholder = "09xxxxxxxx" })
 
             <label for="Birthday">Ngày sinh (không bắt buộc)</label>
             @Html.TextBox("Birthday", "", new { type = "date", max = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), autocomplete = "bday", aria_describedby = "birthdayHint" })
-            <small class="d-block text-muted mb-2" id="birthdayHint">Thêm ngày sinh để LumiTea có thể gửi ưu đãi vào dịp sinh nhật của bạn.</small>
+            <small class="d-block text-muted mb-2" id="birthdayHint">Thêm ngày sinh để nhận ưu đãi sinh nhật khi đặt hàng.</small>
 
-            <label>Mật khẩu</label>
-            @Html.Password("Password", "", new { placeholder = "••••••••" })
+            <label for="Password">Mật khẩu</label>
+            @Html.Password("Password", "", new { placeholder = "••••••••", autocomplete = "new-password", required = "required", minlength = 8, maxlength = 128, aria_describedby = "passwordHint" })
+            <small class="d-block text-muted mb-2" id="passwordHint">Dùng 8–128 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt. Không dùng khoảng trắng.</small>
 
-            <label>Xác nhận mật khẩu</label>
-            @Html.Password("ConfirmPassword", "", new { placeholder = "••••••••" })
+            <label for="ConfirmPassword">Xác nhận mật khẩu</label>
+            @Html.Password("ConfirmPassword", "", new { placeholder = "••••••••", autocomplete = "new-password", required = "required", maxlength = 128 })
 
             <button type="submit" class="tv1-btn">Đăng ký</button>
         }

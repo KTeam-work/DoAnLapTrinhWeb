@@ -145,12 +145,12 @@ namespace DoAnLapTrinhWeb.API
                     var items = request.Items.Select(i => OrderRules.PriceItem(db, i.ProductId, i.SizeId,
                         i.Toppings?.Select(t => t?.ToppingId), i.Quantity, i.Note)).ToList();
                     var subtotal = items.Sum(i => i.TotalPrice);
-                    var voucher = string.IsNullOrWhiteSpace(request.VoucherId) ? null :
-                        db.Vouchers.FirstOrDefault(v => v.voucher_id == request.VoucherId.Trim());
-                    var discount = string.IsNullOrWhiteSpace(request.VoucherId) ? 0m :
-                        OrderRules.VoucherDiscount(voucher, subtotal, DateTime.Now);
-                    var total = subtotal - discount + (request.DeliveryType == "Delivery" ? OrderRules.DeliveryFee : 0m);
                     var customerId = db.Customers.Where(c => c.user_id == userId).Select(c => c.customer_id).FirstOrDefault();
+                    var customer = customerId == null ? null : OrderRules.LockCustomer(db, customerId);
+                    var now = DateTimeOffset.Now;
+                    var quote = OrderRules.QuoteOnlineVoucher(db, customer, subtotal, now, request.VoucherId);
+                    var discount = quote.Discount;
+                    var total = subtotal - discount + (request.DeliveryType == "Delivery" ? OrderRules.DeliveryFee : 0m);
 
                     order = new Order
                     {
@@ -158,8 +158,8 @@ namespace DoAnLapTrinhWeb.API
                         warehouse_id = WarehouseStockService.GetMainWarehouseId(db),
                         bag_ingredient_id = OrderRules.GetOrderBagId(db),
                         source = "Online", delivery_type = request.DeliveryType, status = "Pending",
-                        voucher_id = voucher?.voucher_id, discount_amount = discount, total_amount = total,
-                        note = request.Note?.Trim(), created_at = DateTime.Now, redeemed_points = 0,
+                        voucher_id = quote.Voucher?.voucher_id, discount_amount = discount, total_amount = total,
+                        note = request.Note?.Trim(), created_at = now.LocalDateTime, redeemed_points = 0,
                         delivery_address = request.DeliveryType == "Delivery" ? request.DeliveryAddress.Trim() : "Nhận tại cửa hàng"
                     };
                     db.Orders.Add(order);
@@ -214,7 +214,7 @@ namespace DoAnLapTrinhWeb.API
             if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(newStatus))
                 return Json(new { success = false, message = "Mã đơn hoặc trạng thái không hợp lệ." });
 
-            string notifyUser;
+            OrderStatusNotice notice;
             string changedOrderId;
             using (var transaction = db.Database.BeginTransaction())
             {
@@ -277,8 +277,7 @@ namespace DoAnLapTrinhWeb.API
 
                     var previous = order.status;
                     order.status = newStatus;
-                    OrderRules.RecordStatus(db, order, previous, actor);
-                    notifyUser = order.user_id ?? order.Customer?.user_id;
+                    notice = OrderRules.RecordStatus(db, order, previous, actor);
                     changedOrderId = order.order_id.Trim();
                     db.SaveChanges();
                     transaction.Commit();
@@ -293,14 +292,7 @@ namespace DoAnLapTrinhWeb.API
                 }
             }
 
-            var labels = new Dictionary<string, string>
-            {
-                ["Confirmed"] = "Đơn hàng đã được xác nhận", ["Preparing"] = "Đơn hàng đang pha chế",
-                ["Ready"] = "Món đã sẵn sàng", ["Delivering"] = "Đơn hàng đang giao",
-                ["Completed"] = "Đơn hàng hoàn tất", ["Cancelled"] = "Đơn hàng đã bị hủy"
-            };
-            if (!string.IsNullOrWhiteSpace(notifyUser) && labels.TryGetValue(newStatus, out var title))
-                NotificationService.NotifyOrderStatus(notifyUser, changedOrderId, title);
+            notice?.QueueEmail();
 
             return Json(new { success = true, message = "Cập nhật trạng thái thành công", data = new { OrderId = changedOrderId, Status = newStatus } });
         }
@@ -346,7 +338,7 @@ namespace DoAnLapTrinhWeb.API
             get
             {
                 decimal toppingsTotal = Toppings != null ? Toppings.Sum(t => t.Price) : 0;
-                return (BasePrice + SizePrice + toppingsTotal) * Quantity;
+                return (SizePrice + toppingsTotal) * Quantity;
             }
         }
     }

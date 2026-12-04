@@ -523,6 +523,7 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.CanDeleteProduct = !ProductsWithReferences().Contains(trimmedId);
             ViewBag.Categories = db.Categories.ToList();
             ViewBag.SizeDefinitions = db.SizeDefinitions.AsNoTracking().OrderBy(size => size.id).ToList();
+            ViewBag.ActiveToppings = db.Toppings.AsNoTracking().Where(t => t.status == "Active").OrderBy(t => t.name).ToList();
 
             // DANH SÁCH ẢNH ĐỂ CHỌN KHI CHỈNH SỬA
             string assetsPath = Server.MapPath("~/Assets");
@@ -561,7 +562,7 @@ namespace DoAnLapTrinhWeb.Controllers
             decimal? priceM,
             decimal? priceL,
             string image_url,
-            bool remove_image = false, SizePriceInput[] sizePrices = null)
+            bool remove_image = false, SizePriceInput[] sizePrices = null, bool updateToppings = false, string[] toppingIds = null)
         {
             using (var transaction = db.Database.BeginTransaction())
             try
@@ -597,6 +598,12 @@ namespace DoAnLapTrinhWeb.Controllers
                     });
                 }
 
+                var trimmedName = name.Trim();
+                if (trimmedName.Length > 150)
+                    return Json(new { success = false, message = "Tên sản phẩm tối đa 150 ký tự." });
+                if (description?.Length > 500)
+                    return Json(new { success = false, message = "Mô tả sản phẩm tối đa 500 ký tự." });
+
                 var prices = ResolveSizePrices(sizePrices, priceS, priceM, priceL);
 
                 if (remove_image)
@@ -628,7 +635,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 // =================================================
                 // CẬP NHẬT TÊN
                 // =================================================
-                prod.name = name.Trim();
+                prod.name = trimmedName;
 
                 // =================================================
                 // CẬP NHẬT DANH MỤC
@@ -698,6 +705,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 if (prod.status == "Available" && !db.ProductSizes.Local.Any(s => s.product_id.Trim() == trimmedId && s.status == "Active"))
                     return Json(new { success = false, message = "Sản phẩm đang bán cần ít nhất một size đang sử dụng." });
 
+                if (updateToppings) UpdateProductToppings(trimmedId, toppingIds ?? Array.Empty<string>());
+
                 db.SaveChanges();
                 transaction.Commit();
                 return Json(new { success = true, message = "Cập nhật sản phẩm thành công!" });
@@ -718,6 +727,32 @@ namespace DoAnLapTrinhWeb.Controllers
                     success = false,
                     message = "Lỗi khi cập nhật: " + inner.Message
                 });
+            }
+        }
+
+        private void UpdateProductToppings(string productId, IEnumerable<string> toppingIds)
+        {
+            var selected = new HashSet<string>(toppingIds.Select(id => (id ?? "").Trim()), StringComparer.OrdinalIgnoreCase);
+            var activeToppings = db.Toppings.Where(t => t.status == "Active").Select(t => t.topping_id).ToList()
+                .ToDictionary(id => id.Trim(), StringComparer.OrdinalIgnoreCase);
+            if (selected.Any(id => !activeToppings.ContainsKey(id)))
+                throw new InvalidDataException("Có topping đã ngừng bán hoặc không còn tồn tại. Hãy tải lại trang để chọn lại.");
+
+            var existing = db.ProductToppings.Where(pt => pt.product_id == productId).ToList()
+                .ToDictionary(pt => pt.topping_id.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            db.ProductToppings.RemoveRange(existing.Where(entry => activeToppings.ContainsKey(entry.Key) && !selected.Contains(entry.Key))
+                .Select(entry => entry.Value));
+            foreach (var id in selected)
+            {
+                if (existing.TryGetValue(id, out var link))
+                    link.is_allowed = true;
+                else
+                    db.ProductToppings.Add(new ProductTopping
+                    {
+                        id = OrderRules.NewId("PT"), product_id = productId,
+                        topping_id = activeToppings[id], is_allowed = true
+                    });
             }
         }
 
@@ -869,6 +904,54 @@ namespace DoAnLapTrinhWeb.Controllers
                 catch (System.Data.Entity.Infrastructure.DbUpdateException)
                 {
                     return Json(new { success = false, message = "Không thể lưu đánh giá. Vui lòng thử lại." });
+                }
+            }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public ActionResult EditReview(string product_id, int rating, string comment)
+        {
+            var userId = RequestAccess.UserId(Session);
+            if (string.IsNullOrEmpty(userId) || string.IsNullOrWhiteSpace(product_id) ||
+                product_id.Trim().Length > 10 || rating < 1 || rating > 5 || (comment?.Length ?? 0) > 500)
+                return Json(new { success = false, message = "Thông tin đánh giá không hợp lệ." });
+
+            var productId = product_id.Trim();
+            using (var transaction = db.Database.BeginTransaction(System.Data.IsolationLevel.Serializable))
+            {
+                var customer = db.Customers.FirstOrDefault(c => c.user_id == userId);
+                if (customer == null || !db.Products.Any(p => p.product_id == productId) ||
+                    !OrderRules.OwnedOrders(db, userId).Any(o => o.status == "Completed" &&
+                        o.OrderDetails.Any(d => d.product_id == productId)))
+                    return Json(new { success = false, message = "Bạn chỉ có thể sửa đánh giá món đã mua trong đơn hoàn tất." });
+
+                var review = db.ProductReviews.FirstOrDefault(r =>
+                    r.customer_id == customer.customer_id && r.product_id == productId);
+                if (review == null)
+                    return Json(new { success = false, message = "Không tìm thấy đánh giá để cập nhật." });
+
+                var updatedComment = comment?.Trim() ?? "";
+                if (review.rating == rating && string.Equals(review.comment ?? "", updatedComment, StringComparison.Ordinal))
+                    return Json(new { success = true, message = "Đánh giá không có thay đổi." });
+
+                db.Database.ExecuteSqlCommand(
+                    "INSERT INTO dbo.ProductReviewEditHistory (review_id, customer_id, previous_rating, previous_comment, edited_at) " +
+                    "VALUES (@p0, @p1, @p2, @p3, @p4)",
+                    review.review_id, customer.customer_id, review.rating, (object)review.comment ?? DBNull.Value, DateTime.Now);
+
+                review.rating = rating;
+                review.comment = updatedComment;
+                review.updated_at = DateTime.Now;
+                try
+                {
+                    db.SaveChanges();
+                    transaction.Commit();
+                    return Json(new { success = true, message = "Đã cập nhật đánh giá." });
+                }
+                catch (System.Data.Entity.Infrastructure.DbUpdateException)
+                {
+                    return Json(new { success = false, message = "Không thể cập nhật đánh giá. Vui lòng thử lại." });
                 }
             }
         }

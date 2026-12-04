@@ -455,18 +455,22 @@
 
 
                 <div class="row g-3 mb-3">
+                    <div class="col-12">
+                        <label for="toppingWarehouse" class="modal-label">Kho xuất topping <span class="text-danger">*</span></label>
+                        <select id="toppingWarehouse" class="form-select" required>
+                            <option value="">-- Chọn kho --</option>
+                            @foreach (var warehouse in ViewBag.Warehouses)
+                            {
+                                <option value="@warehouse.id">@warehouse.name</option>
+                            }
+                        </select>
+                    </div>
                     <div class="col-sm-7">
                         <label for="toppingIngredient" class="modal-label">
                             Nguyên liệu trong kho <span class="text-danger">*</span>
                         </label>
-                        <select id="toppingIngredient" class="form-select" required>
-                            <option value="">-- Chọn nguyên liệu --</option>
-                            @foreach (var ingredient in ViewBag.Ingredients)
-                            {
-                                <option value="@ingredient.ingredient_id.Trim()" data-unit="@ingredient.unit">
-                                    @ingredient.name @(ingredient.status == "Active" ? "" : "(Ngừng dùng)")
-                                </option>
-                            }
+                        <select id="toppingIngredient" class="form-select" required disabled>
+                            <option value="">Chọn kho xuất trước</option>
                         </select>
                     </div>
                     <div class="col-sm-5">
@@ -658,6 +662,7 @@
 <script>
     // Nhận trực tiếp danh sách từ Controller thông qua ViewBag
     var initialToppings = @Html.Raw(Json.Encode(ViewBag.ToppingsList ?? new List<object>()));
+    const toppingIngredients = @Html.Raw(Json.Encode(ViewBag.Ingredients));
     var toppingData = initialToppings;
 
     var toppingModalInstance = null;
@@ -667,6 +672,10 @@
         toppingModalInstance = new bootstrap.Modal(document.getElementById("toppingModal"));
         toppingViewModalInstance = new bootstrap.Modal(document.getElementById("toppingViewModal"));
         document.getElementById("toppingPrice").addEventListener("input", formatPriceInput);
+        document.getElementById("toppingWarehouse").addEventListener("change", () => {
+            document.getElementById("toppingIngredientQuantity").value = "";
+            renderToppingIngredients();
+        });
         document.getElementById("toppingIngredient").addEventListener("change", updateToppingIngredientUnit);
         document.getElementById("toppingContainer").addEventListener("click", function (event) {
             const button = event.target.closest("button[data-topping-action]");
@@ -692,6 +701,25 @@
     function updateToppingIngredientUnit() {
         const selection = document.getElementById("toppingIngredient").selectedOptions[0];
         document.getElementById("toppingIngredientUnit").textContent = selection?.dataset.unit || "—";
+    }
+
+    function renderToppingIngredients(current = null) {
+        const warehouse = document.getElementById("toppingWarehouse").value;
+        const ingredient = document.getElementById("toppingIngredient");
+        const options = warehouse ? toppingIngredients.filter(item => {
+            const isCurrent = item.Id === current?.IngredientId;
+            return (item.Active && item.WarehouseIds.includes(Number(warehouse))) || isCurrent;
+        }) : [];
+        const placeholder = !warehouse ? "Chọn kho xuất trước" : options.length ? "-- Chọn nguyên liệu --" : "Kho này chưa có nguyên liệu phù hợp";
+        ingredient.replaceChildren(new Option(placeholder, ""));
+        options.forEach(item => {
+            const option = new Option(item.Name + (item.Active ? "" : " (Ngừng dùng)"), item.Id);
+            option.dataset.unit = item.Unit;
+            ingredient.add(option);
+        });
+        ingredient.disabled = options.length === 0;
+        if (current?.IngredientId) ingredient.value = current.IngredientId;
+        updateToppingIngredientUnit();
     }
 
     function formatToppingPrice(value) {
@@ -728,9 +756,9 @@
         document.getElementById("toppingId").value = document.getElementById("toppingPage").dataset.nextId || "";
         document.getElementById("toppingName").value = "";
         document.getElementById("toppingPrice").value = "";
-        document.getElementById("toppingIngredient").value = "";
+        document.getElementById("toppingWarehouse").value = "";
         document.getElementById("toppingIngredientQuantity").value = "";
-        updateToppingIngredientUnit();
+        renderToppingIngredients();
         document.getElementById("toppingStatus").value = "Đang bán";
         toppingModalInstance.show();
     }
@@ -746,10 +774,10 @@
         document.getElementById("toppingId").value = item.Id;
         document.getElementById("toppingName").value = item.Name;
         document.getElementById("toppingPrice").value = formatToppingPrice(String(item.Price).replace(".", ","));
-        document.getElementById("toppingIngredient").value = item.IngredientId || "";
+        document.getElementById("toppingWarehouse").value = item.WarehouseId || "";
         document.getElementById("toppingIngredientQuantity").value = item.IngredientQuantity == null
             ? "" : String(item.IngredientQuantity).replace(".", ",");
-        updateToppingIngredientUnit();
+        renderToppingIngredients(item);
         document.getElementById("toppingStatus").value = item.Status;
 
         toppingModalInstance.show();
@@ -763,6 +791,7 @@
         var editId = document.getElementById("toppingEditId").value;
         var name = document.getElementById("toppingName").value.trim();
         const priceInput = document.getElementById("toppingPrice");
+        const warehouseId = document.getElementById("toppingWarehouse").value;
         const ingredientId = document.getElementById("toppingIngredient").value;
         const quantity = document.getElementById("toppingIngredientQuantity").value.trim().replace(",", ".");
         var status = document.getElementById("toppingStatus").value;
@@ -775,6 +804,10 @@
         const price = priceInput.value.replace(/\./g, "");
         if (!/^\d+(,\d{1,2})?$/.test(price) || Number(price.replace(",", ".")) > 9999999999.99) {
             showToppingFormError("Nhập giá không âm, tối đa hai chữ số thập phân.");
+            return;
+        }
+        if (!warehouseId) {
+            showToppingFormError("Vui lòng chọn kho xuất topping.");
             return;
         }
         if (!ingredientId) {
@@ -790,6 +823,7 @@
         if (editId) formData.append("id", editId);
         formData.append("name", name);
         formData.append("price", price.replace(",", priceInput.dataset.decimalSeparator));
+        formData.append("warehouseId", warehouseId);
         formData.append("ingredientId", ingredientId);
         formData.append("ingredientQuantity", quantity.replace(".", priceInput.dataset.decimalSeparator));
         formData.append("status", status);
@@ -829,7 +863,7 @@
         document.getElementById("viewToppingId").value = item.Id;
         document.getElementById("viewToppingPrice").value = "+" + Number(item.Price).toLocaleString("vi-VN") + " đ";
         document.getElementById("viewToppingIngredient").value = item.IngredientId
-            ? item.IngredientName + " · " + Number(item.IngredientQuantity).toLocaleString("vi-VN") + " " + item.IngredientUnit
+            ? item.IngredientName + " · " + Number(item.IngredientQuantity).toLocaleString("vi-VN") + " " + item.IngredientUnit + " · " + item.WarehouseName
             : "Chưa gắn nguyên liệu";
         document.getElementById("viewToppingProductCount").value = item.ProductCount + " sản phẩm";
         document.getElementById("viewToppingStatus").innerHTML = item.Status === "Đang bán"

@@ -7,6 +7,40 @@
 
 <link rel="stylesheet" href="~/Css/styleProduct_index.css" />
 
+<style>
+    #reviewViewModal .modal-header {
+        background: linear-gradient(120deg, var(--brand-wine), var(--brand-accent-text));
+    }
+
+    #reviewViewModal .modal-body { background: var(--brand-canvas); }
+    #reviewViewModal .modal-footer,
+    #reviewViewModal .form-control { border-color: var(--brand-border); }
+    #reviewViewModal .modal-label { color: var(--brand-slate); }
+
+    #reviewViewModal .form-control:focus {
+        border-color: var(--brand-accent-text);
+        box-shadow: 0 0 0 .2rem var(--brand-soft);
+    }
+
+    #reviewViewInitial {
+        color: var(--brand-wine);
+        background: var(--brand-soft);
+    }
+
+    #viewReviewCustomer { color: var(--brand-ink); }
+
+    #reviewViewModal .btn-outline-secondary {
+        --bs-btn-color: var(--brand-ink);
+        --bs-btn-border-color: var(--brand-border);
+        --bs-btn-hover-color: var(--brand-wine);
+        --bs-btn-hover-bg: var(--brand-soft);
+        --bs-btn-hover-border-color: var(--brand-border);
+        --bs-btn-active-color: var(--brand-wine);
+        --bs-btn-active-bg: var(--brand-soft);
+        --bs-btn-active-border-color: var(--brand-border);
+    }
+</style>
+
 <div class="product-page">
 
     <!-- HEADER -->
@@ -17,7 +51,7 @@
             </div>
             <div>
                 <h1 class="page-title">Quản lý đánh giá</h1>
-                <p class="page-subtitle">Xem và quản lý các phản hồi, đánh giá từ khách hàng.</p>
+                <p class="page-subtitle">Xem và phản hồi đánh giá của khách hàng.</p>
             </div>
         </div>
     </div>
@@ -41,7 +75,7 @@
                 <div id="averageStars" class="mt-3" style="color:#f5c84b;font-size:21px;letter-spacing:3px;">
                 </div>
                 <div class="text-white-50 small mt-3">
-                    Dựa trên <strong id="approvedReviewCount">0</strong> đánh giá.
+                    Dựa trên <strong id="reviewCount">0</strong> đánh giá.
                 </div>
             </div>
         </div>
@@ -119,6 +153,7 @@
     </div>
 
     <!-- DANH SÁCH REVIEW -->
+    <div id="reviewReplySuccess" class="alert alert-success" role="status" hidden></div>
     <div class="row g-4" id="reviewContainer"></div>
 
 </div>
@@ -135,8 +170,8 @@
             </div>
             <div class="modal-body">
                 <div class="text-center mb-4">
-                    <div id="viewReviewInitial" class="review-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:62px;height:62px;background:#eaf3ef;color:#20584f;font-weight:800;font-size:18px;"></div>
-                    <div id="viewReviewCustomer" style="font-size:21px;font-weight:800;color:#213430;margin-top:10px;"></div>
+                    <div id="viewReviewInitial" class="review-avatar rounded-circle d-inline-flex align-items-center justify-content-center" style="width:62px;height:62px;font-weight:800;font-size:18px;"></div>
+                    <div id="viewReviewCustomer" style="font-size:21px;font-weight:800;margin-top:10px;"></div>
                     <div id="viewReviewDate" class="description mt-1"></div>
                 </div>
 
@@ -154,9 +189,20 @@
                     <label class="modal-label">Nội dung</label>
                     <textarea id="viewReviewContent" class="form-control" rows="5" readonly></textarea>
                 </div>
+                <form id="reviewReplyForm" class="mt-4">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="reviewId" id="replyReviewId" />
+                    <label class="modal-label" for="reviewReplyText">Phản hồi của cửa hàng</label>
+                    <textarea id="reviewReplyText" name="reply" class="form-control" rows="4" maxlength="500" required placeholder="Viết phản hồi (tối đa 500 ký tự)..."></textarea>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                        <small class="text-muted">Phản hồi sẽ hiển thị công khai cùng đánh giá.</small>
+                        <button type="submit" class="btn btn-primary rounded-3 px-3 py-2 fw-semibold ms-auto">Lưu phản hồi</button>
+                    </div>
+                    <p id="reviewReplyStatus" class="small mt-2 mb-0" role="status" aria-live="polite"></p>
+                </form>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn-filter" onclick="closeReviewViewModal()">Đóng</button>
+                <button type="button" class="btn btn-outline-secondary" onclick="closeReviewViewModal()">Đóng</button>
             </div>
         </div>
     </div>
@@ -172,6 +218,7 @@
     document.addEventListener("DOMContentLoaded", function () {
         reviewViewModalInstance = new bootstrap.Modal(document.getElementById("reviewViewModal"));
         renderReviews();
+        document.getElementById("reviewReplyForm").addEventListener("submit", saveReviewReply);
     });
 
     function renderStars(rating) {
@@ -209,17 +256,14 @@
 
             col.innerHTML =
                 '<div class="review-card border rounded-4 h-100 p-4" style="background:#fff;box-shadow:0 8px 24px rgba(33,52,48,.05);">' +
-                    '<div class="d-flex justify-content-between align-items-start">' +
-                        '<div class="d-flex align-items-center gap-3">' +
-                            '<div class="review-avatar rounded-circle d-flex align-items-center justify-content-center" style="width:48px;height:48px;background:#eaf3ef;color:#20584f;font-weight:800;">' +
-                                escapeHtml(item.Initial) +
-                            '</div>' +
-                            '<div>' +
-                                '<div class="product-name">' + escapeHtml(item.Customer) + '</div>' +
-                                '<div class="small" style="color:#78837e;">' + escapeHtml(item.Date) + '</div>' +
-                            '</div>' +
+                    '<div class="d-flex align-items-center gap-3">' +
+                        '<div class="review-avatar rounded-circle d-flex align-items-center justify-content-center" style="width:48px;height:48px;background:#eaf3ef;color:#20584f;font-weight:800;">' +
+                            escapeHtml(item.Initial) +
                         '</div>' +
-                        '<span class="status-badge available"><i class="bi bi-check-circle-fill"></i> Đã duyệt</span>' +
+                        '<div>' +
+                            '<div class="product-name">' + escapeHtml(item.Customer) + '</div>' +
+                            '<div class="small" style="color:#78837e;">' + escapeHtml(item.Date) + '</div>' +
+                        '</div>' +
                     '</div>' +
                     '<div class="mt-4">' +
                         '<span class="category-badge"><i class="bi bi-cup-straw me-1"></i>' + escapeHtml(item.Product) + '</span>' +
@@ -230,11 +274,11 @@
                     '<div class="mt-3" style="font-size:14px;line-height:1.7;color:#213430;min-height:70px;">' +
                         '&ldquo;' + escapeHtml(item.Content) + '&rdquo;' +
                     '</div>' +
+                    (item.AdminReply ? '<div class="mt-3 p-3 rounded-3" style="background:#edf6f1;"><strong><i class="bi bi-chat-heart-fill me-1"></i>Phản hồi của cửa hàng</strong><p class="mb-0 mt-2">' + escapeHtml(item.AdminReply) + '</p></div>' : '') +
                     '<div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">' +
                         '<span class="small" style="color:#78837e;">Mã: ' + escapeHtml(item.Id) + '</span>' +
                         '<div class="d-flex gap-2 flex-wrap justify-content-end">' +
                             '<button type="button" class="btn-filter" onclick="viewReview(\'' + item.Id + '\')"><i class="bi bi-eye-fill me-1"></i>Xem</button>' +
-                            '<button type="button" class="action-btn delete-btn" onclick="deleteReview(\'' + item.Id + '\')" title="Xóa đánh giá"><i class="bi bi-trash-fill"></i></button>' +
                         '</div>' +
                     '</div>' +
                 '</div>';
@@ -251,7 +295,7 @@
 
         document.getElementById("averageRating").textContent = average.toFixed(1);
         document.getElementById("averageStars").innerHTML = renderStars(Math.round(average));
-        document.getElementById("approvedReviewCount").textContent = reviewData.length;
+        document.getElementById("reviewCount").textContent = reviewData.length;
         document.getElementById("totalReviewStat").textContent = reviewData.length;
         document.getElementById("reviewTotal").textContent = reviewData.length;
 
@@ -274,34 +318,45 @@
         document.getElementById("viewReviewProduct").value = item.Product;
         document.getElementById("viewReviewRating").value = item.Rating + " / 5 sao";
         document.getElementById("viewReviewContent").value = item.Content;
+        document.getElementById("replyReviewId").value = item.Id;
+        document.getElementById("reviewReplyText").value = item.AdminReply || "";
+        document.getElementById("reviewReplyStatus").textContent = "";
 
         reviewViewModalInstance.show();
     }
 
-    // Gửi request AJAX xóa thẳng bài đánh giá khỏi database
-    async function deleteReview(id) {
-        var item = reviewData.find(function (x) { return x.Id === id; });
-        if (!item) return;
-
-        if (!await AppDialog.confirm("Bạn có chắc chắn muốn xóa đánh giá của " + item.Customer + " không?")) return;
-
-        var formData = new URLSearchParams();
-        formData.append("id", id);
+    async function saveReviewReply(event) {
+        event.preventDefault();
+        var form = event.currentTarget;
+        var status = document.getElementById("reviewReplyStatus");
+        var success = document.getElementById("reviewReplySuccess");
+        var button = form.querySelector('button[type="submit"]');
+        var data = new FormData(form);
+        var reviewId = data.get("reviewId");
+        button.disabled = true;
+        status.textContent = "";
+        success.hidden = true;
 
         try {
-            let res = await fetch('@Url.Action("Delete", "Review")', {
+            var response = await fetch('@Url.Action("Reply", "Review")', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: formData.toString()
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                body: new URLSearchParams(data).toString(),
+                credentials: 'same-origin'
             });
-            let result = await res.json();
-            await AppDialog.show(result.message, result.success ? 'success' : 'error');
-            if (result.success) {
-                window.location.reload();
-            }
-        } catch (err) {
-            console.error(err);
-            AppDialog.show("Lỗi kết nối máy chủ.");
+            var result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.message || 'Không thể lưu phản hồi.');
+            var item = reviewData.find(function (x) { return x.Id === reviewId; });
+            if (item) item.AdminReply = data.get("reply").trim();
+            renderReviews();
+            if (document.getElementById("replyReviewId").value === reviewId) closeReviewViewModal();
+            success.hidden = false;
+            success.textContent = result.message;
+        } catch (error) {
+            status.textContent = error.message || 'Có lỗi xảy ra khi lưu phản hồi.';
+            status.className = "small mt-2 mb-0 text-danger";
+        } finally {
+            button.disabled = false;
         }
     }
 

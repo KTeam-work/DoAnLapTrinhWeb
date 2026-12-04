@@ -19,6 +19,9 @@ namespace DoAnLapTrinhWeb.Controllers
             public List<CartItem> CartItems { get; set; }
             public decimal TotalAmount { get; set; }
             public decimal DiscountAmount { get; set; }
+            public string AppliedVoucherId { get; set; }
+            public string AppliedVoucherCode { get; set; }
+            public bool IsBirthdayVoucher { get; set; }
             public decimal FinalAmount { get; set; }
 
             // Điểm tích lũy hiện có của khách (để đổi điểm khi thanh toán online)
@@ -68,6 +71,8 @@ namespace DoAnLapTrinhWeb.Controllers
             public string DeliveryType { get; set; }
             public string PaymentMethod { get; set; }
             public string PaymentStatus { get; set; }
+            public DateTime? PaidAt { get; set; }
+            public bool CanRecheckVnPay { get; set; }
             public string Address { get; set; }
             public string Note { get; set; }
             // Thông tin giao nhận
@@ -131,6 +136,11 @@ namespace DoAnLapTrinhWeb.Controllers
 
             return View(orders);
         }
+
+        [HttpGet]
+        [OutputCache(NoStore = true, Duration = 0, VaryByParam = "None")]
+        public JsonResult QueueSize() => Json(new { count = OrderRules.SubmittedOrders(db.Orders).Count() }, JsonRequestBehavior.AllowGet);
+
         // Lấy hồ sơ Customer của tài khoản đang đăng nhập (dùng cho đổi điểm online)
         private Customer GetCurrentCustomer()
         {
@@ -149,7 +159,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 return RedirectToAction("Login", "Account");
             }
 
-            var pendingOrderId = cartService.PendingVnPayOrderId;
+            var retryOrderId = TempData["RetryVnPayOrderId"] as string;
+            var pendingOrderId = retryOrderId ?? cartService.PendingVnPayOrderId;
             var pendingCheckout = pendingOrderId == null ? null :
                 OrderRules.OwnedOrders(db, RequestAccess.UserId(Session))
                     .Include(o => o.Payments).SingleOrDefault(o => o.order_id == pendingOrderId);
@@ -158,7 +169,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 return RedirectToAction("Result", "Payment", new { orderId = pendingOrderId });
 
             // 2. Lấy giỏ hàng từ CartService
-            var cart = cartService.GetCart();
+            var cart = cartService.GetCartWithCurrentSizePrices(db);
             if (cart == null || cart.Count == 0)
             {
                 return RedirectToAction("Index", "Cart");
@@ -171,15 +182,41 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.Cart = cart;
             ViewBag.CustomerName = currentUser?.full_name ?? Session["FullName"]?.ToString();
             ViewBag.CustomerPhone = currentUser?.phone ?? "";
+            var customer = GetCurrentCustomer();
+            var subtotal = cart.Sum(item => item.TotalPrice);
+            var canReplacePending = pendingCheckout?.status == "Pending" && pendingCheckout.user_id?.Trim() == currentUserId.Trim() &&
+                pendingCheckout.Payments.Any(p => p.payment_method == "VNPay" &&
+                    (p.payment_status == "Pending" || p.payment_status == "Failed"));
+            var now = DateTimeOffset.Now;
+            var quote = OrderRules.QuoteOnlineVoucher(db, customer, subtotal, now,
+                replacedOrderId: canReplacePending ? pendingOrderId : null);
+            var cancelledUnpaid = pendingCheckout?.status == "Cancelled" && pendingCheckout.Payments.Any(p =>
+                p.payment_method == "VNPay" && p.payment_status == "Failed");
+            if ((cancelledUnpaid || canReplacePending) && pendingCheckout.voucher_id != null)
+            {
+                try
+                {
+                    quote = OrderRules.QuoteOnlineVoucher(db, customer, subtotal, now, pendingCheckout.voucher_id,
+                        canReplacePending ? pendingOrderId : null);
+                }
+                catch (InvalidOperationException)
+                {
+                    // The saved coupon can expire or no longer meet the current cart minimum.
+                }
+            }
             var viewModel = new CheckoutViewModel
             {
                 CartItems = cart,
-                TotalAmount = cartService.GetTotalAmount(),
+                TotalAmount = subtotal,
+                DiscountAmount = quote.Discount,
+                AppliedVoucherId = quote.Voucher?.voucher_id.Trim(),
+                AppliedVoucherCode = quote.Voucher?.is_birthday == false ? quote.Voucher.code : null,
+                IsBirthdayVoucher = quote.Voucher?.is_birthday == true,
                 FullName = currentUser?.full_name ?? Session["FullName"]?.ToString(),
                 Phone = currentUser?.phone ?? "",
                 Email = currentUser?.email ?? "",
                 Address = "",
-                LoyaltyPoints = (GetCurrentCustomer()?.loyalty_point ?? 0) +
+                LoyaltyPoints = (customer?.loyalty_point ?? 0) +
                     (pendingCheckout?.status == "Pending" ? pendingCheckout.redeemed_points.GetValueOrDefault() : 0)
             };
             return View(viewModel);
@@ -197,13 +234,17 @@ namespace DoAnLapTrinhWeb.Controllers
         // POST: Order/CheckVoucher - API gọi bằng AJAX kiểm tra mã
         // =========================================================
         [HttpPost]
-        public JsonResult CheckVoucher(string code, decimal totalAmount)
+        [ValidateAntiForgeryToken]
+        public JsonResult CheckVoucher(string code)
         {
-            var voucher = string.IsNullOrWhiteSpace(code) ? null : db.Vouchers.FirstOrDefault(v => v.code == code.Trim());
+            var voucher = string.IsNullOrWhiteSpace(code) ? null :
+                db.Vouchers.FirstOrDefault(v => !v.is_birthday && v.code == code.Trim());
             try
             {
-                var discount = OrderRules.VoucherDiscount(voucher, totalAmount, DateTime.Now);
-                return Json(new { success = true, discountAmount = discount, voucherId = voucher.voucher_id });
+                var rank = MembershipRules.GetAccountRank(db, RequestAccess.UserId(Session));
+                var subtotal = cartService.GetCartWithCurrentSizePrices(db).Sum(item => item.TotalPrice);
+                var discount = OrderRules.VoucherDiscount(voucher, subtotal, DateTime.Now, rank);
+                return Json(new { success = true, discountAmount = discount, voucherId = voucher.voucher_id.Trim(), message = "Đã áp dụng mã ưu đãi." });
             }
             catch (InvalidOperationException ex)
             {
@@ -250,11 +291,13 @@ namespace DoAnLapTrinhWeb.Controllers
             }
 
             Order order;
+            OrderStatusNotice cancellationNotice = null;
             using (var transaction = db.Database.BeginTransaction())
             {
                 try
                 {
                     WarehouseStockService.LockOrderStock(db);
+                    string replacedOrderId = null;
                     if (pendingOrderId != null)
                     {
                         var previous = OrderRules.LockOrder(db, pendingOrderId);
@@ -265,23 +308,23 @@ namespace DoAnLapTrinhWeb.Controllers
                             if (previousPayment?.payment_status == "Paid" && previous.status != "Cancelled")
                                 return RedirectToAction("Result", "Payment", new { orderId = pendingOrderId });
                             if (previousPayment != null)
-                                OrderRules.CancelUnpaidVnPay(db, previous, previousPayment, userId);
+                                cancellationNotice = OrderRules.CancelUnpaidVnPay(db, previous, previousPayment, userId);
+                            if (previous.status == "Cancelled") replacedOrderId = previous.order_id;
                         }
                     }
 
                     var items = cart.Select(item => OrderRules.PriceItem(db, item.ProductId, item.SizeId,
                         item.Toppings?.Select(t => t.ToppingId), item.Quantity, item.Note)).ToList();
                     var subtotal = items.Sum(i => i.TotalPrice);
-                    var voucher = string.IsNullOrWhiteSpace(VoucherId) ? null :
-                        db.Vouchers.FirstOrDefault(v => v.voucher_id == VoucherId.Trim());
-                    var discount = string.IsNullOrWhiteSpace(VoucherId) ? 0m :
-                        OrderRules.VoucherDiscount(voucher, subtotal, DateTime.Now);
-                    var payable = subtotal - discount + (DeliveryType == "Delivery" ? OrderRules.DeliveryFee : 0m);
                     var customerId = db.Customers.Where(c => c.user_id == userId).Select(c => c.customer_id).FirstOrDefault();
+                    var customer = customerId == null ? null : OrderRules.LockCustomer(db, customerId);
+                    var now = DateTimeOffset.Now;
+                    var quote = OrderRules.QuoteOnlineVoucher(db, customer, subtotal, now, VoucherId, replacedOrderId);
+                    var discount = quote.Discount;
+                    var payable = subtotal - discount + (DeliveryType == "Delivery" ? OrderRules.DeliveryFee : 0m);
                     var redeemed = 0;
                     if (UsedPoints > 0)
                     {
-                        var customer = customerId == null ? null : OrderRules.LockCustomer(db, customerId);
                         if (customer == null || customer.loyalty_point < UsedPoints)
                             throw new InvalidOperationException("Tài khoản chưa có đủ điểm để quy đổi.");
                         redeemed = Math.Min(UsedPoints, (int)Math.Floor(payable / OrderRules.PointValue));
@@ -295,8 +338,8 @@ namespace DoAnLapTrinhWeb.Controllers
                         warehouse_id = WarehouseStockService.GetMainWarehouseId(db),
                         bag_ingredient_id = OrderRules.GetOrderBagId(db),
                         source = "Online", delivery_type = DeliveryType, status = "Pending",
-                        voucher_id = voucher?.voucher_id, discount_amount = discount + redeemed * OrderRules.PointValue,
-                        total_amount = payable, redeemed_points = redeemed, created_at = DateTime.Now,
+                        voucher_id = quote.Voucher?.voucher_id, discount_amount = discount + redeemed * OrderRules.PointValue,
+                        total_amount = payable, redeemed_points = redeemed, created_at = now.LocalDateTime,
                         delivery_address = DeliveryType == "Delivery" ? Address : "Nhận tại cửa hàng",
                         note = ("Người nhận: " + FullName + " | SĐT: " + Phone + " | " + OrderNote).TrimEnd(' ', '|')
                     };
@@ -305,9 +348,17 @@ namespace DoAnLapTrinhWeb.Controllers
                     OrderRules.RecordStatus(db, order, null, userId);
                     AddPayment(order, PaymentMethod, payable == 0m);
                     db.SaveChanges();
-                    OrderRules.ReserveIngredients(db, order,
-                        PaymentMethod == "VNPay" && payable > 0m ?
-                            (DateTime?)DateTime.UtcNow.AddMinutes(OrderRules.VnPayHoldMinutes) : null, details);
+                    try
+                    {
+                        OrderRules.ReserveIngredients(db, order,
+                            PaymentMethod == "VNPay" && payable > 0m ?
+                                (DateTime?)DateTime.UtcNow.AddMinutes(OrderRules.VnPayHoldMinutes) : null, details);
+                    }
+                    catch (OrderRules.InsufficientStockException ex)
+                    {
+                        TempData["CartError"] = CheckoutStockMessage(ex, details, items);
+                        return RedirectToAction("Index", "Cart");
+                    }
                     transaction.Commit();
                 }
                 catch (InvalidOperationException ex)
@@ -321,6 +372,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     return RedirectToAction("Checkout");
                 }
             }
+            cancellationNotice?.QueueEmail();
             if (PaymentMethod == "VNPay" && order.total_amount > 0m)
             {
                 cartService.TrackVnPayCheckout(order.order_id);
@@ -330,6 +382,30 @@ namespace DoAnLapTrinhWeb.Controllers
             cartService.ClearCart();
             NotificationService.NotifyNewOrder(order.order_id);
             return RedirectToAction("Tracking", new { id = order.order_id });
+        }
+
+        private static string CheckoutStockMessage(OrderRules.InsufficientStockException shortage,
+            IReadOnlyList<OrderDetail> details, IReadOnlyList<CartItem> items)
+        {
+            var affected = new List<string>();
+            for (var index = 0; index < details.Count; index++)
+            {
+                var detail = details[index];
+                if (!shortage.DetailIds.Contains(detail.order_detail_id.Trim())) continue;
+
+                var item = items[index];
+                var toppings = new HashSet<string>(detail.OrderDetailToppings.Where(t =>
+                    string.Equals(t.ingredient_id?.Trim(), shortage.IngredientId, StringComparison.OrdinalIgnoreCase))
+                    .Select(t => t.topping_id.Trim()), StringComparer.OrdinalIgnoreCase);
+                var description = $"{item.ProductName} ({item.SizeName})";
+                if (toppings.Count > 0)
+                    description += " · Topping: " + string.Join(", ", item.Toppings
+                        .Where(t => toppings.Contains(t.ToppingId.Trim())).Select(t => t.ToppingName));
+                affected.Add(description);
+            }
+
+            return shortage.Message + " Kiểm tra trong giỏ: " + string.Join(" · ", affected.Distinct()) +
+                ". Bạn có thể đổi topping, bỏ món hoặc giảm số lượng rồi đặt lại.";
         }
 
         private Payment AddPayment(Order order, string method, bool paid)
@@ -473,6 +549,9 @@ namespace DoAnLapTrinhWeb.Controllers
                 DeliveryType = order.delivery_type,
                 PaymentMethod = displayPaymentMethod,
                 PaymentStatus = payment != null ? payment.payment_status : "Chưa thanh toán",
+                PaidAt = payment?.paid_at,
+                CanRecheckVnPay = !isStaff && order.status == "Pending" && payment?.payment_method == "VNPay" &&
+                    (payment.payment_status == "Pending" || payment.payment_status == "Failed"),
                 CustomerName = finalCustomerName,
                 CustomerPhone = finalCustomerPhone,
                 Items = itemsList,
@@ -527,6 +606,7 @@ namespace DoAnLapTrinhWeb.Controllers
             if (string.IsNullOrEmpty(userId)) return RedirectToAction("Login", "Account");
             if (string.IsNullOrWhiteSpace(OrderId)) return HttpNotFound();
 
+            OrderStatusNotice notice;
             using (var transaction = db.Database.BeginTransaction())
             {
                 try
@@ -558,10 +638,11 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 var previous = order.status;
                 order.status = "Completed";
-                OrderRules.RecordStatus(db, order, previous, userId);
+                notice = OrderRules.RecordStatus(db, order, previous, userId);
                 db.SaveChanges();
                 transaction.Commit();
             }
+            notice?.QueueEmail();
             return RedirectToAction("History");
         }
         // =========================================================
@@ -579,14 +660,38 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.Categories = db.Categories.Where(c => c.status == "Active").ToList();
             ViewBag.Products = db.Products.Where(p => p.status == "Available").ToList();
 
-            // Lấy toàn bộ Size đang Active (KHÔNG dùng GroupBy nữa vì mỗi món có mã size_id và giá cộng thêm riêng)
+            // Mỗi size có giá bán riêng.
             ViewBag.Sizes = db.ProductSizes.Where(s => s.status == "Active").ToList();
 
-            // Sửa 'Available' thành 'Active' cho khớp với CHECK CONSTRAINT của bảng Toppings trong QLTS.sql
-            ViewBag.Toppings = db.Toppings.Where(t => t.status == "Active").ToList();
             ViewBag.HasOrderBag = OrderRules.GetOrderBagId(db) != null;
 
             return View();
+        }
+
+        [HttpGet]
+        public JsonResult PosAvailability(string productId)
+        {
+            if (string.IsNullOrWhiteSpace(productId) || productId.Trim().Length > 10)
+                return Json(new { success = false }, JsonRequestBehavior.AllowGet);
+
+            productId = productId.Trim();
+            var sizes = db.ProductSizes.Where(s => s.product_id == productId && s.status == "Active" &&
+                s.Product.status == "Available").ToList();
+            var toppings = OrderRules.AllowedProductToppings(db, productId).OrderBy(t => t.name).ToList();
+            var availableToppings = OrderRules.AvailableToppingIds(db, toppings);
+            return Json(new
+            {
+                success = true,
+                sizeIds = OrderRules.AvailableMenuSizes(db, sizes).Select(s => s.size_id.Trim()).ToArray(),
+                toppings = toppings.Select(t => new
+                {
+                    id = t.topping_id.Trim(),
+                    name = t.name,
+                    price = t.price,
+                    hasIngredient = OrderRules.HasToppingIngredient(t),
+                    available = availableToppings.Contains(t.topping_id.Trim())
+                }).ToArray()
+            }, JsonRequestBehavior.AllowGet);
         }
 
         // =========================================================
@@ -618,7 +723,7 @@ namespace DoAnLapTrinhWeb.Controllers
                         throw new InvalidOperationException("Thẻ rung đang được dùng cho đơn khác.");
 
                     var items = request.CartItems.Select(i => OrderRules.PriceItem(db, i.ProductId, i.SizeId,
-                        i.ToppingIds, i.Quantity, i.Note, atCounter: true)).ToList();
+                        i.ToppingIds, i.Quantity, i.Note)).ToList();
                     var subtotal = items.Sum(i => i.TotalPrice);
                     var phone = request.CustomerPhone?.Trim();
                     Customer customer = null;

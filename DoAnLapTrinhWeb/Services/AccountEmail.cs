@@ -1,6 +1,7 @@
 using System;
 using System.Configuration;
 using System.Diagnostics;
+using System.Linq;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
@@ -12,7 +13,7 @@ namespace DoAnLapTrinhWeb.Services
     {
         private static string Sender => Setting("LUMITEA_SMTP_USER")?.Trim();
         private static string AppPassword => Setting("LUMITEA_SMTP_APP_PASSWORD")?.Replace(" ", "");
-        internal static string PublicUrl => Setting("LUMITEA_PUBLIC_URL")?.Trim();
+        private static string PublicUrl => Setting("LUMITEA_PUBLIC_URL")?.Trim();
 
         private static string Setting(string key)
         {
@@ -23,10 +24,27 @@ namespace DoAnLapTrinhWeb.Services
         internal static bool IsConfigured =>
             !string.IsNullOrWhiteSpace(Sender) && !string.IsNullOrWhiteSpace(AppPassword);
 
-        internal static string SendLockNotice(string email, string name) =>
-            Send(email, "LumiTea | Tài khoản của bạn đã bị khóa",
-                $"Chào {name},\r\n\r\nTài khoản LumiTea của bạn đã bị khóa. " +
-                "Nếu cần kiểm tra hoặc hỗ trợ mở khóa, vui lòng liên hệ cửa hàng LumiTea.\r\n\r\nLumiTea");
+        internal static bool TryGetPublicSite(out Uri site) =>
+            Uri.TryCreate(PublicUrl, UriKind.Absolute, out site) &&
+            site.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(site.UserInfo);
+
+        internal static User FindActiveAdministrator(QUANLYBANTRASUAEntities db, string userId) =>
+            db.Users.AsNoTracking().SingleOrDefault(u => u.user_id == userId && u.role_id == "R01" && u.status == "Active");
+
+        internal static string SendLockNotice(User account, User administrator) =>
+            Send(account.email, "LumiTea | Tài khoản của bạn đã bị khóa",
+                BuildLockNotice(account.full_name, administrator?.email, administrator?.phone));
+
+        internal static string BuildLockNotice(string name, string adminEmail, string adminPhone)
+        {
+            var body = new StringBuilder($"Chào {name},\r\n\r\nTài khoản LumiTea của bạn đã bị khóa.\r\n\r\n" +
+                "Nếu cần kiểm tra hoặc hỗ trợ mở khóa, vui lòng liên hệ quản trị viên LumiTea.");
+            if (!string.IsNullOrWhiteSpace(adminEmail))
+                body.Append("\r\nEmail: ").Append(adminEmail.Trim());
+            if (!string.IsNullOrWhiteSpace(adminPhone))
+                body.Append("\r\nSố điện thoại: ").Append(adminPhone.Trim());
+            return body.Append("\r\n\r\nLumiTea").ToString();
+        }
 
         internal static string SendUnlockNotice(string email, string name) =>
             Send(email, "LumiTea | Tài khoản của bạn đã được mở khóa",
@@ -35,8 +53,7 @@ namespace DoAnLapTrinhWeb.Services
         internal static string SendInvitation(User account, Func<string, string> resetPath)
         {
             if (!IsConfigured) return "SMTP Gmail chưa được cấu hình.";
-            if (!Uri.TryCreate(PublicUrl, UriKind.Absolute, out var site) ||
-                site.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(site.UserInfo))
+            if (!TryGetPublicSite(out var site))
                 return "Chưa cấu hình địa chỉ HTTPS công khai cho liên kết đặt mật khẩu.";
 
             var token = AccountPasswords.CreateResetToken(account.user_id, account.password, invitation: true);

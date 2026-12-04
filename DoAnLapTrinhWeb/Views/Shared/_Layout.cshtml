@@ -5,6 +5,9 @@
     string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
     bool isAdmin = (userRole == "R01");
     bool isStaff = (userRole == "R02");
+    bool isStorefrontPreview = Session["StorefrontPreview"] != null;
+    bool canShop = !isStorefrontPreview && (string.IsNullOrEmpty(userId) || userRole == "R03");
+    string workspaceLabel = (Session["StorefrontPreview"] as string) == "R02" ? "Quay lại ca làm" : "Quay lại quản trị";
     string currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     string currentAction = ViewContext.RouteData.Values["action"]?.ToString();
     bool isHomePage = string.Equals(currentController, "Home", StringComparison.OrdinalIgnoreCase)
@@ -93,14 +96,12 @@
                 <div class="main-menu">
                     <div class="menu-item">
                         <a href="@Url.Action("Index", "Home")" class="menu-link" aria-current="@(currentController == "Home" ? "page" : null)">
-                            <i class="bi bi-house-door"></i>
                             <span>Trang chủ</span>
                         </a>
                     </div>
 
                     <div class="menu-item">
                         <a href="@Url.Action("Index", "Menu")" class="menu-link" aria-current="@(currentController == "Menu" ? "page" : null)">
-                            <i class="bi bi-cup-hot"></i>
                             <span>Thực đơn</span>
                         </a>
                     </div>
@@ -118,17 +119,21 @@
             <div class="menu-side right">
                 <div class="main-menu">
 
-                    <!-- GIỎ HÀNG -->
-                    <div class="menu-item">
-                        <a href="@Url.Action("Index", "Cart")" class="menu-link" aria-current="@(currentController == "Cart" ? "page" : null)">
-                            <i class="bi bi-bag"></i>
-                            <span>Giỏ hàng</span>
-                        </a>
-                    </div>
+                    @if (canShop)
+                    {
+                        <div class="menu-item">
+                            <a href="@Url.Action("Index", "Cart")" class="menu-link" aria-current="@(currentController == "Cart" ? "page" : null)">
+                                <span>Giỏ hàng</span>
+                            </a>
+                        </div>
+                    }
 
                     <!-- THÔNG BÁO VÀ TÀI KHOẢN -->
                     <div class="navbar-right">
-                        @Html.Partial("_NotificationDropdown")
+                        @if (!isStorefrontPreview)
+                        {
+                            @Html.Partial("_NotificationDropdown")
+                        }
 
                         @if (string.IsNullOrEmpty(userId))
                         {
@@ -156,13 +161,26 @@
                                     </div>
                                     <div class="account-info ms-2 text-start">
                                         <div class="account-name text-white fw-semibold small">@fullName</div>
-                                        <div class="account-role text-white-50" style="font-size: 0.75rem;">Khách hàng</div>
+                                        <div class="account-role text-white-50" style="font-size: 0.75rem;">@(isStorefrontPreview ? "Chỉ xem cửa hàng" : (isAdmin ? "Quản trị viên" : (isStaff ? "Nhân viên" : "Khách hàng")))</div>
                                     </div>
                                     <i class="bi bi-chevron-down account-arrow ms-2 text-white small"></i>
                                 </button>
 
                                 <ul class="dropdown-menu dropdown-menu-end shadow border-0 mt-2" aria-labelledby="userDropdownMenu">
-                                    @if (isAdmin)
+                                    @if (isStorefrontPreview)
+                                    {
+                                        <li>
+                                            <form method="post" action="@Url.Action("StorefrontPreview", "Account")">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="enabled" value="false" />
+                                                <button type="submit" class="dropdown-item py-2 fw-semibold text-danger">
+                                                    <i class="bi bi-arrow-return-left me-2" aria-hidden="true"></i> @workspaceLabel
+                                                </button>
+                                            </form>
+                                        </li>
+                                        <li><hr class="dropdown-divider"></li>
+                                    }
+                                    else if (isAdmin)
                                     {
                                         <li>
                                             <a class="dropdown-item py-2 fw-semibold text-danger" href="@Url.Action("Index", "Dashboard")">
@@ -181,22 +199,16 @@
                                         <li><hr class="dropdown-divider"></li>
                                     }
 
-                                    <li>
-                                        <a class="dropdown-item py-2" href="@Url.Action("Favorites", "Menu")">
-                                            <i class="bi bi-heart me-2" aria-hidden="true"></i> Món yêu thích
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item py-2" href="@Url.Action("History", "Order")">
-                                            <i class="bi bi-bag-check me-2"></i> Đơn mua của tôi
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="dropdown-item py-2" href="@Url.Action("Index", "Profile")">
-                                            <i class="bi bi-person me-2"></i> Tài khoản của tôi
-                                        </a>
-                                    </li>
-                                    <li><hr class="dropdown-divider"></li>
+                                    @if (canShop)
+                                    {
+                                        <li><a class="dropdown-item py-2" href="@Url.Action("Favorites", "Menu")"><i class="bi bi-heart me-2" aria-hidden="true"></i> Món yêu thích</a></li>
+                                        <li><a class="dropdown-item py-2" href="@Url.Action("History", "Order")"><i class="bi bi-bag-check me-2" aria-hidden="true"></i> Đơn mua của tôi</a></li>
+                                    }
+                                    @if (!isStorefrontPreview)
+                                    {
+                                        <li><a class="dropdown-item py-2" href="@Url.Action("Index", "Profile")"><i class="bi bi-person me-2" aria-hidden="true"></i> Tài khoản của tôi</a></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                    }
                                     <li>
                                         <form method="post" action="@Url.Action("Logout", "Account")">
                                             @Html.AntiForgeryToken()

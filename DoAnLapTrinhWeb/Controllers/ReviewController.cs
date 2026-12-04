@@ -13,29 +13,64 @@ namespace DoAnLapTrinhWeb.Controllers
 
         // Public product review page; only customers with a completed order can post.
         [HttpGet]
-        public ActionResult Product(string id)
+        public ActionResult Product(string id, int page = 1, string sort = "newest")
         {
             if (string.IsNullOrWhiteSpace(id)) return HttpNotFound();
 
             var productId = id.Trim();
-            var product = db.Products
-                .Include(p => p.ProductReviews.Select(r => r.Customer))
-                .FirstOrDefault(p => p.product_id.Trim() == productId);
+            var product = db.Products.FirstOrDefault(p => p.product_id.Trim() == productId);
             if (product == null) return HttpNotFound();
 
+            var reviewsQuery = db.ProductReviews.Where(r => r.product_id == product.product_id);
+            var reviewCount = reviewsQuery.Count();
+            var averageRating = reviewCount == 0 ? 0 : reviewsQuery.Average(r => (double?)r.rating) ?? 0;
+            var pageSize = 10;
+            var totalPages = Math.Max(1, (int)Math.Ceiling(reviewCount / (double)pageSize));
+            page = Math.Max(1, Math.Min(page, totalPages));
+
+            switch ((sort ?? "").Trim().ToLowerInvariant())
+            {
+                case "highest":
+                    reviewsQuery = reviewsQuery.OrderByDescending(r => r.rating).ThenByDescending(r => r.created_at);
+                    sort = "highest";
+                    break;
+                case "lowest":
+                    reviewsQuery = reviewsQuery.OrderBy(r => r.rating).ThenByDescending(r => r.created_at);
+                    sort = "lowest";
+                    break;
+                default:
+                    reviewsQuery = reviewsQuery.OrderByDescending(r => r.created_at);
+                    sort = "newest";
+                    break;
+            }
+
+            product.ProductReviews = reviewsQuery
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Include(r => r.Customer)
+                .ToList();
+
             var userId = RequestAccess.UserId(Session);
-            var customer = string.IsNullOrEmpty(userId)
+            var customer = !RequestAccess.IsCustomer(Session) || string.IsNullOrEmpty(userId)
                 ? null
                 : db.Customers.FirstOrDefault(c => c.user_id == userId);
-            var hasReviewed = customer != null && db.ProductReviews.Any(r =>
+            var customerReview = customer == null ? null : db.ProductReviews.FirstOrDefault(r =>
                 r.customer_id == customer.customer_id && r.product_id == product.product_id);
+            var hasReviewed = customerReview != null;
+            var hasCompletedPurchase = customer != null && OrderRules.OwnedOrders(db, userId).Any(o => o.status == "Completed" &&
+                o.OrderDetails.Any(d => d.product_id == product.product_id));
             ViewBag.IsLoggedIn = !string.IsNullOrEmpty(userId);
             ViewBag.IsCustomer = customer != null;
-            ViewBag.CanReview = customer != null && !hasReviewed &&
-                OrderRules.OwnedOrders(db, userId).Any(o => o.status == "Completed" &&
-                    o.OrderDetails.Any(d => d.product_id == product.product_id));
+            ViewBag.CanReview = hasCompletedPurchase && !hasReviewed;
+            ViewBag.CanEditReview = hasCompletedPurchase && hasReviewed;
             ViewBag.HasReviewed = hasReviewed;
+            ViewBag.CustomerReview = customerReview;
             ViewBag.LoginUrl = Url.Action("Login", "Account", new { returnUrl = Request.RawUrl });
+            ViewBag.ReviewAverage = averageRating;
+            ViewBag.ReviewCount = reviewCount;
+            ViewBag.ReviewPage = page;
+            ViewBag.ReviewTotalPages = totalPages;
+            ViewBag.ReviewSort = sort;
             return View(product);
         }
 
@@ -63,10 +98,10 @@ namespace DoAnLapTrinhWeb.Controllers
                                     : "Sản phẩm",
                         Rating = r.rating,
                         Content = r.comment ?? "",
+                        AdminReply = r.admin_reply ?? "",
                         Date = r.created_at != default(DateTime)
                                     ? r.created_at.ToString("dd/MM/yyyy")
-                                    : DateTime.Now.ToString("dd/MM/yyyy"),
-                        Status = "Đã duyệt" // Do CSDL không có cột status, mặc định hiển thị là "Đã duyệt"
+                                    : DateTime.Now.ToString("dd/MM/yyyy")
                     })
                     .ToList();
 
@@ -81,32 +116,30 @@ namespace DoAnLapTrinhWeb.Controllers
             }
         }
 
-        // Action Xóa đánh giá dùng cho AJAX ở View
         [HttpPost]
-        public ActionResult Delete(string id)
+        [ValidateAntiForgeryToken]
+        public ActionResult Reply(string reviewId, string reply)
         {
+            if (string.IsNullOrWhiteSpace(reviewId) || reviewId.Trim().Length > 10 ||
+                string.IsNullOrWhiteSpace(reply) || reply.Trim().Length > 500)
+                return Json(new { success = false, message = "Nội dung phản hồi không hợp lệ (tối đa 500 ký tự)." });
+
+            var review = db.ProductReviews.FirstOrDefault(r => r.review_id.Trim() == reviewId.Trim());
+            if (review == null)
+                return Json(new { success = false, message = "Không tìm thấy đánh giá." });
+
+            review.admin_reply = reply.Trim();
+            review.admin_reply_at = DateTime.Now;
+            review.admin_reply_by = RequestAccess.UserId(Session);
+
             try
             {
-                if (string.IsNullOrEmpty(id))
-                {
-                    return Json(new { success = false, message = "Mã đánh giá không hợp lệ." });
-                }
-
-                string trimId = id.Trim();
-                var review = db.ProductReviews.FirstOrDefault(r => r.review_id.Trim() == trimId);
-                if (review != null)
-                {
-                    db.ProductReviews.Remove(review);
-                    db.SaveChanges();
-                    return Json(new { success = true, message = "Xóa bài đánh giá thành công!" });
-                }
-
-                return Json(new { success = false, message = "Không tìm thấy đánh giá cần xóa." });
+                db.SaveChanges();
+                return Json(new { success = true, message = "Đã lưu phản hồi." });
             }
-            catch (Exception ex)
+            catch (System.Data.Entity.Infrastructure.DbUpdateException)
             {
-                string err = ex.InnerException != null ? ex.InnerException.Message : ex.Message;
-                return Json(new { success = false, message = "Lỗi CSDL: " + err });
+                return Json(new { success = false, message = "Không thể lưu phản hồi. Vui lòng thử lại." });
             }
         }
 

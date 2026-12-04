@@ -132,6 +132,7 @@
                                 <th>ĐVT</th>
                                 <th class="text-end">Số Lượng</th>
                                 <th class="text-end">Đơn Giá (đ)</th>
+                                <th class="text-end">Thành Tiền (đ)</th>
                                 <th style="width: 180px;">Mã Lô (Batch) *</th>
                                 <th style="width: 180px;">Hạn Sử Dụng *</th>
                             </tr>
@@ -177,7 +178,8 @@
                         $('<td>').text(itm.ingredient_name + ' (' + itm.ingredient_id + ')'),
                         $('<td>').text(itm.unit),
                         $('<td>').addClass('text-end fw-bold').text(itm.quantity.toLocaleString('vi-VN')),
-                        $('<td>').addClass('text-end').text(itm.unit_price.toLocaleString('vi-VN'))
+                        $('<td>').addClass('text-end').text(itm.unit_price.toLocaleString('vi-VN')),
+                        $('<td>').addClass('text-end fw-bold').text(itm.total_line.toLocaleString('vi-VN'))
                     );
                     if (status === 'Pending') {
                         row.append(

@@ -28,6 +28,7 @@ namespace DoAnLapTrinhWeb.Controllers
             {
                 var products = db.Products
                     .Include(p => p.Category)
+                    .Include(p => p.ProductSizes)
                     .AsEnumerable()
                     .Select(p => new
                     {
@@ -37,7 +38,7 @@ namespace DoAnLapTrinhWeb.Controllers
                         category = p.Category != null ? p.Category.category_name : "Trà sữa",
                         status = p.status ?? "Active",
                         desc = p.description ?? "Chưa có mô tả công thức.",
-                        base_price = p.base_price
+                        min_size_price = p.ProductSizes.Where(s => s.status == "Active").Select(s => (decimal?)s.price_add).Min()
                     }).ToList();
 
                 return Json(new { success = true, data = products }, JsonRequestBehavior.AllowGet);
@@ -77,21 +78,29 @@ namespace DoAnLapTrinhWeb.Controllers
                         price_add = s.price_add
                     }).ToList();
 
-                var stockByIngredient = WarehouseStockService.GetIssueStock(db);
+                var stockLocations = WarehouseStockService.GetStockLocations(db);
+                var mainWarehouseId = WarehouseStockService.GetMainWarehouseId(db);
+                var warehouseNames = db.Warehouses.ToDictionary(w => w.id, w => w.name);
                 // Lấy danh sách định lượng nguyên liệu trong bảng Recipe
                 var recipes = db.Recipes
                     .Include(r => r.Ingredient)
                     .Where(r => r.product_id == productId)
                     .AsEnumerable()
-                    .Select(r => new
+                    .Select(r =>
                     {
-                        recipe_id = r.recipe_id.Trim(),
-                        ingredient_id = r.ingredient_id.Trim(),
-                        ingredient_name = r.Ingredient != null ? r.Ingredient.name : "N/A",
-                        unit = !string.IsNullOrEmpty(r.unit) ? r.unit : (r.Ingredient != null ? r.Ingredient.unit : ""),
-                        stock = stockByIngredient.TryGetValue(r.ingredient_id.Trim(), out var stock) ? stock : 0m,
-                        quantity = r.quantity,
-                        size_id = !string.IsNullOrEmpty(r.size_id) ? r.size_id.Trim() : null
+                        var ingredientId = r.ingredient_id.Trim();
+                        var warehouseId = WarehouseStockService.RecipeIssueWarehouseId(r, mainWarehouseId);
+                        return new
+                        {
+                            recipe_id = r.recipe_id.Trim(),
+                            ingredient_id = ingredientId,
+                            ingredient_name = r.Ingredient?.name ?? "N/A",
+                            unit = !string.IsNullOrEmpty(r.unit) ? r.unit : r.Ingredient?.unit ?? "",
+                            warehouse_name = warehouseNames.TryGetValue(warehouseId, out var warehouseName) ? warehouseName : "",
+                            stock = stockLocations[ingredientId].FirstOrDefault(s => s.warehouse_id == warehouseId)?.quantity_in_stock ?? 0m,
+                            quantity = r.quantity,
+                            size_id = r.size_id?.Trim()
+                        };
                     }).ToList();
 
                 return Json(new
@@ -101,7 +110,6 @@ namespace DoAnLapTrinhWeb.Controllers
                     {
                         id = product.product_id.Trim(),
                         name = product.name,
-                        base_price = product.base_price,
                         desc = product.description
                     },
                     sizes = sizes,
@@ -120,7 +128,7 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             try
             {
-                var stockByIngredient = WarehouseStockService.GetIssueStock(db);
+                var stockLocations = WarehouseStockService.GetStockLocations(db);
                 var mainWarehouseId = WarehouseStockService.GetMainWarehouseId(db);
                 var warehouses = db.Warehouses.OrderBy(w => w.name).Select(w => new { w.id, w.name }).ToList();
                 var warehouseNames = warehouses.ToDictionary(w => w.id, w => w.name);
@@ -131,12 +139,16 @@ namespace DoAnLapTrinhWeb.Controllers
                     .Select(i =>
                     {
                         var id = i.ingredient_id.Trim();
-                        var warehouseId = i.issue_warehouse_id ?? mainWarehouseId;
+                        var issueWarehouseId = i.issue_warehouse_id ?? mainWarehouseId;
                         return new
                         {
-                            id, i.name, i.unit, warehouseId,
-                            warehouseName = warehouseNames.TryGetValue(warehouseId, out var name) ? name : "",
-                            stock = stockByIngredient.TryGetValue(id, out var stock) ? stock : 0m
+                            id, i.name, i.unit, issueWarehouseId,
+                            issueWarehouseName = warehouseNames.TryGetValue(issueWarehouseId, out var name) ? name : "",
+                            stockLocations = stockLocations[id].Select(stock => new
+                            {
+                                warehouseId = stock.warehouse_id,
+                                stock = stock.quantity_in_stock
+                            }).ToList()
                         };
                     }).ToList();
 
@@ -180,7 +192,8 @@ namespace DoAnLapTrinhWeb.Controllers
 
         // 4.Thêm hoặc cập nhập
         [HttpPost]
-        public JsonResult SaveRecipeItem(string productId, string ingredientId, decimal quantity, string unit, string sizeId)
+        public JsonResult SaveRecipeItem(string productId, string ingredientId, decimal quantity, string unit, string sizeId,
+            int? warehouseId = null)
         {
             try
             {
@@ -205,6 +218,10 @@ namespace DoAnLapTrinhWeb.Controllers
                 if (ingredient.is_order_bag)
                     return Json(new { success = false, message = "Túi đóng gói được tính theo đơn hàng." });
 
+                if (!ModelState.IsValidField(nameof(warehouseId)) ||
+                    (warehouseId.HasValue && !db.Warehouses.Any(w => w.id == warehouseId.Value)))
+                    return Json(new { success = false, message = "Kho xuất pha chế không hợp lệ." });
+
                 if (!string.IsNullOrWhiteSpace(unit) && !string.Equals(unit.Trim(), ingredient.unit.Trim(), StringComparison.OrdinalIgnoreCase))
                     return Json(new { success = false, message = "Định lượng phải dùng đơn vị tồn kho: " + ingredient.unit + "." });
                 unit = ingredient.unit;
@@ -219,6 +236,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     // Cập nhật
                     existRecipe.quantity = quantity;
                     existRecipe.unit = unit;
+                    if (warehouseId.HasValue) existRecipe.issue_warehouse_id = warehouseId;
                 }
                 else
                 {
@@ -232,7 +250,8 @@ namespace DoAnLapTrinhWeb.Controllers
                         ingredient_id = ingredientId,
                         quantity = quantity,
                         unit = unit,
-                        size_id = sizeId
+                        size_id = sizeId,
+                        issue_warehouse_id = warehouseId
                     };
 
                     db.Recipes.Add(newRecipe);

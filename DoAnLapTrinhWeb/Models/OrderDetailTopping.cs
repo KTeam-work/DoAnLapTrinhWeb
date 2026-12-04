@@ -19,6 +19,7 @@ namespace DoAnLapTrinhWeb.Models
         public string topping_id { get; set; }
         public string ingredient_id { get; set; }
         public decimal? ingredient_quantity { get; set; }
+        public int? issue_warehouse_id { get; set; }
         public decimal price_snapshot { get; set; }
         public int quantity { get; set; }
     

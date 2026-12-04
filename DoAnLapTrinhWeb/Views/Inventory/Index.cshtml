@@ -45,6 +45,7 @@
 
             <!-- Action buttons header -->
             <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="@Url.Action("ChuyenKho", "Inventory")" class="btn btn-outline-lumitea btn-sm px-3">Chuyển kho</a>
                 <a href="@Url.Action("LichSuNhap", "Inventory")" class="btn btn-outline-lumitea btn-sm px-3">
                     <i class="bi bi-clock-history me-1" aria-hidden="true"></i> Lịch sử nhập kho
                 </a>
@@ -133,7 +134,6 @@
                                     <select id="reasonSelect" class="form-select form-select-sm">
                                         <option value="Nhập mua hàng định kỳ" selected>Nhập mua hàng định kỳ</option>
                                         <option value="Nhập bổ sung gấp (Chạy Event)">Nhập bổ sung gấp (Chạy Event)</option>
-                                        <option value="Nhập điều chuyển nội bộ">Nhập điều chuyển nội bộ</option>
                                         <option value="Khác">Khác...</option>
                                     </select>
                                 </div>
@@ -151,6 +151,7 @@
                                 <h5 class="h6 mb-0 fw-bold text-dark">
                                     <i class="bi bi-box-seam-fill me-2 text-success"></i> 2. Danh Sách Nguyên Liệu Nhập Kho
                                 </h5>
+                                <div class="small text-muted mt-1">Nếu một nguyên liệu có nhiều lô, thêm một dòng cho từng lô.</div>
                             </div>
                             <button type="button" onclick="addNewManualRow()" class="btn btn-outline-lumitea btn-sm px-3">
                                 <i class="bi bi-plus-circle-fill me-1"></i>Thêm nguyên liệu

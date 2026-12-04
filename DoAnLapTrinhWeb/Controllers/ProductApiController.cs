@@ -138,12 +138,13 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 var sizes = prod.ProductSizes ?? new List<ProductSize>();
                 prod.status = string.IsNullOrWhiteSpace(prod.status) ? "Available" : prod.status.Trim();
-                if ((prod.status != "Available" && prod.status != "Unavailable") || !OrderRules.ValidPrice(prod.base_price) ||
+                if ((prod.status != "Available" && prod.status != "Unavailable") ||
                     sizes.Any(s => s == null || !OrderRules.ValidPrice(s.price_add)))
                     return BadRequest("Trạng thái hoặc giá sản phẩm không hợp lệ.");
                 if (prod.status == "Available" && !sizes.Any(s => s.status == "Active"))
                     return BadRequest("Sản phẩm đang bán cần ít nhất một size đang sử dụng.");
 
+                prod.base_price = 0m;
                 db.Products.Add(prod);
                 db.SaveChanges();
 
