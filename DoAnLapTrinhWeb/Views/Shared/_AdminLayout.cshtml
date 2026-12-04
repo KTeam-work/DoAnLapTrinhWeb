@@ -21,7 +21,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/Css/StyleStorefront.css" />
-    <link rel="stylesheet" href="~/Css/StyleWorkspace.css" />
+    <link rel="stylesheet" href="@(Url.Content("~/Css/StyleWorkspace.css") + "?v=2")" />
 </head>
 
 <body class="workspace">
@@ -43,7 +43,13 @@
                     <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="workspaceAccount">
                         <li><a class="dropdown-item" href="@Url.Action("Index", "Profile")"><i class="bi bi-person" aria-hidden="true"></i> Hồ sơ cá nhân</a></li>
                         <li><a class="dropdown-item" href="@Url.Action("ChangePassword", "Profile")"><i class="bi bi-key" aria-hidden="true"></i> Đổi mật khẩu</a></li>
-                        <li><a class="dropdown-item" href="@Url.Action("Index", "Home")"><i class="bi bi-shop" aria-hidden="true"></i> Xem trang chủ cửa hàng</a></li>
+                        <li>
+                            <form method="post" action="@Url.Action("StorefrontPreview", "Account")">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="enabled" value="true" />
+                                <button type="submit" class="dropdown-item"><i class="bi bi-shop" aria-hidden="true"></i> Xem trang chủ cửa hàng</button>
+                            </form>
+                        </li>
                         <li><hr class="dropdown-divider" /></li>
                         <li>
                             <form method="post" action="@Url.Action("Logout", "Account")">
@@ -64,7 +70,7 @@
                 {
                     <div class="dropdown">
                         <button type="button" class="workspace-link dropdown-toggle @(controller == "Shift" ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-calendar2-check" aria-hidden="true"></i> Ca làm
+                            Ca làm
                         </button>
                         <ul class="dropdown-menu">
                             <li>@NavItem("Chấm công", "Shift", "Index", controller, action)</li>
@@ -72,17 +78,17 @@
                         </ul>
                     </div>
                     <a class="workspace-link" href="@Url.Action("POS", "Order")" aria-current="@(isPos ? "page" : null)">
-                        <i class="bi bi-shop-window" aria-hidden="true"></i> Bán tại quầy
+                        Bán tại quầy
                     </a>
                 }
                 else
                 {
                     <a class="workspace-link" href="@Url.Action("Index", "Dashboard")" aria-current="@(controller == "Dashboard" ? "page" : null)">
-                        <i class="bi bi-grid-1x2" aria-hidden="true"></i> Tổng quan
+                        Tổng quan
                     </a>
                     <div class="dropdown">
                         <button type="button" class="workspace-link dropdown-toggle @(new[] { "Product", "Category", "Size", "Topping" }.Contains(controller) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-cup-straw" aria-hidden="true"></i> Sản phẩm
+                            Sản phẩm
                         </button>
                         <ul class="dropdown-menu">
                             <li>@NavItem("Danh sách món", "Product", "Index", controller, action)</li>
@@ -96,14 +102,14 @@
                 @if (isStaff)
                 {
                     <a class="workspace-link" href="@Url.Action("Index", "Order")" aria-current="@(controller == "Order" && !isPos ? "page" : null)">
-                        <i class="bi bi-receipt" aria-hidden="true"></i> Tất cả đơn hàng
+                        Tất cả đơn hàng
                     </a>
                 }
                 else
                 {
                     <div class="dropdown">
                         <button type="button" class="workspace-link dropdown-toggle @(controller == "Order" ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-receipt" aria-hidden="true"></i> Đơn hàng
+                            Đơn hàng
                         </button>
                         <ul class="dropdown-menu">
                             <li>@NavItem("Bán tại quầy", "Order", "POS", controller, action)</li>
@@ -114,10 +120,11 @@
 
                 <div class="dropdown">
                     <button type="button" class="workspace-link dropdown-toggle @(new[] { "Inventory", "Ingredient", "Recipe" }.Contains(controller) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="bi bi-box-seam" aria-hidden="true"></i> Kho
+                        Kho
                     </button>
                     <ul class="dropdown-menu">
                         <li>@NavItem("Lập phiếu nhập kho", "Inventory", "Index", controller, action)</li>
+                        <li>@NavItem("Lập phiếu chuyển kho", "Inventory", "ChuyenKho", controller, action)</li>
                         <li>@NavItem("Lịch sử nhập kho", "Inventory", "LichSuNhap", controller, action)</li>
                         <li>@NavItem("Tồn kho theo lô", "Inventory", "TonTheoLo", controller, action)</li>
                         <li>@NavItem("Lịch sử xuất kho", "Inventory", "LichSuXuat", controller, action)</li>
@@ -132,14 +139,14 @@
                 @if (isStaff)
                 {
                     <a class="workspace-link" href="@Url.Action("Index", "Customer")" aria-current="@(controller == "Customer" ? "page" : null)">
-                        <i class="bi bi-people" aria-hidden="true"></i> Khách hàng
+                        Khách hàng
                     </a>
                 }
                 else
                 {
                     <div class="dropdown">
                         <button type="button" class="workspace-link dropdown-toggle @(new[] { "Customer", "Review", "Voucher" }.Contains(controller) ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-people" aria-hidden="true"></i> Khách hàng
+                            Khách hàng
                         </button>
                         <ul class="dropdown-menu">
                             <li>@NavItem("Danh sách khách hàng", "Customer", "Index", controller, action)</li>
@@ -149,7 +156,7 @@
                     </div>
                     <div class="dropdown">
                         <button type="button" class="workspace-link dropdown-toggle @(controller == "Shift" || controller == "Employee" ? "active" : "")" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-gear" aria-hidden="true"></i> Vận hành
+                            Vận hành
                         </button>
                         <ul class="dropdown-menu">
                             <li>@NavItem("Chấm công", "Shift", "Index", controller, action)</li>

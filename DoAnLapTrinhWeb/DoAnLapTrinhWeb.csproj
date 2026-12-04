@@ -165,10 +165,12 @@
     <Compile Include="Services\AccountPasswords.cs" />
     <Compile Include="Services\AccountEmail.cs" />
     <Compile Include="Services\AccountEmailAddress.cs" />
+    <Compile Include="Services\OrderStatusNotice.cs" />
     <Compile Include="Services\ShiftEmail.cs" />
     <Compile Include="Services\VoucherEmail.cs" />
     <Compile Include="Services\CustomerPhone.cs" />
     <Compile Include="Services\OrderRules.cs" />
+    <Compile Include="Services\MembershipRules.cs" />
     <Compile Include="Services\WarehouseStockService.cs" />
     <Compile Include="Controllers\AccountController.cs" />
     <Compile Include="Controllers\CategoryApiController.cs" />
@@ -215,6 +217,7 @@
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
     <Compile Include="Models\InventoryLot.cs" />
+    <Compile Include="Models\WarehouseTransfer.cs" />
     <Compile Include="Models\InventoryTransaction.cs">
       <DependentUpon>QuanLyBanTraSua.tt</DependentUpon>
     </Compile>
@@ -299,6 +302,8 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Services\NotificationService.cs" />
     <Compile Include="Services\TraSuaToolService.cs" />
+    <Compile Include="Services\GeminiService.cs" />
+    <Compile Include="Services\VnPayQueryService.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="Assets\ca_phe_caramel_macchiato_da_xay.jpg" />
@@ -446,6 +451,7 @@
     <Content Include="Views\Inventory\Index.cshtml" />
     <Content Include="Views\Inventory\LichSuNhap.cshtml" />
     <Content Include="Views\Inventory\TonTheoLo.cshtml" />
+    <Content Include="Views\Inventory\ChuyenKho.cshtml" />
     <Content Include="Views\Inventory\LichSuXuat.cshtml" />
     <Content Include="Views\Menu\Index.cshtml" />
     <Content Include="Views\Cart\Index.cshtml" />
@@ -458,6 +464,7 @@
     <Content Include="Views\Product\Details.cshtml" />
     <Content Include="Views\Product\Index.cshtml" />
     <Content Include="Views\Product\_SizePriceFields.cshtml" />
+    <Content Include="Views\Product\_ToppingFields.cshtml" />
     <Content Include="Views\Shared\_ActionDialog.cshtml" />
     <Content Include="Views\Profile\ChangePassword.cshtml" />
     <Content Include="Views\Profile\Index.cshtml" />
@@ -476,6 +483,10 @@
     <None Include="Database\20261203_OrderPackaging.sql" />
     <None Include="Database\20261203_OrderStockReservations.sql" />
     <None Include="Database\20261204_InventoryLots.sql" />
+    <None Include="Database\20261204_WarehouseTransfers.sql" />
+    <None Include="Database\20261205_RecipeIssueWarehouses.sql" />
+    <None Include="Database\20261205_ToppingIssueWarehouses.sql" />
+    <None Include="Database\20261204_VoucherMembershipRanks.sql" />
     <None Include="Database\20261204_PurchaseOrderLots.sql" />
     <None Include="Database\20261203_ProductReviewEnhancements.sql" />
     <None Include="Database\20261202_ToppingIngredients.sql" />

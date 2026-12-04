@@ -112,6 +112,7 @@
           <Property Name="price_snapshot" Type="decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="ingredient_id" Type="nchar" MaxLength="10" />
           <Property Name="ingredient_quantity" Type="decimal" Precision="12" Scale="3" />
+          <Property Name="issue_warehouse_id" Type="int" />
           <Property Name="quantity" Type="int" Nullable="false" />
         </EntityType>
         <EntityType Name="Orders">
@@ -251,6 +252,7 @@
           <Property Name="ingredient_id" Type="nchar" MaxLength="10" Nullable="false" />
           <Property Name="quantity" Type="decimal" Precision="12" Scale="3" Nullable="false" />
           <Property Name="unit" Type="varchar" MaxLength="20" Nullable="false" />
+          <Property Name="issue_warehouse_id" Type="int" />
         </EntityType>
         <EntityType Name="Roles">
           <Key>
@@ -305,6 +307,7 @@
           <Property Name="price" Type="decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="ingredient_id" Type="nchar" MaxLength="10" />
           <Property Name="ingredient_quantity" Type="decimal" Precision="12" Scale="3" />
+          <Property Name="issue_warehouse_id" Type="int" />
           <Property Name="status" Type="varchar" MaxLength="20" Nullable="false" />
         </EntityType>
         <EntityType Name="Users">
@@ -330,6 +333,8 @@
           <Property Name="type" Type="varchar" MaxLength="20" Nullable="false" />
           <Property Name="value" Type="decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="min_order_amount" Type="decimal" Precision="12" Scale="2" Nullable="false" />
+          <Property Name="minimum_rank" Type="varchar" MaxLength="8" Nullable="false" />
+          <Property Name="is_birthday" Type="bit" Nullable="false" />
           <Property Name="start_date" Type="datetime" Nullable="false" />
           <Property Name="end_date" Type="datetime" Nullable="false" />
           <Property Name="status" Type="varchar" MaxLength="20" Nullable="false" />
@@ -1042,6 +1047,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <Property Name="price_snapshot" Type="Decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="ingredient_id" Type="String" MaxLength="10" FixedLength="true" Unicode="true" />
           <Property Name="ingredient_quantity" Type="Decimal" Precision="12" Scale="3" />
+          <Property Name="issue_warehouse_id" Type="Int32" />
           <Property Name="quantity" Type="Int32" Nullable="false" />
           <NavigationProperty Name="OrderDetail" Relationship="Self.FK__OrderDeta__order__339FAB6E" FromRole="OrderDetailToppings" ToRole="OrderDetails" />
           <NavigationProperty Name="Topping" Relationship="Self.FK__OrderDeta__toppi__3493CFA7" FromRole="OrderDetailToppings" ToRole="Toppings" />
@@ -1210,6 +1216,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <Property Name="ingredient_id" Type="String" MaxLength="10" FixedLength="true" Unicode="true" Nullable="false" />
           <Property Name="quantity" Type="Decimal" Precision="12" Scale="3" Nullable="false" />
           <Property Name="unit" Type="String" MaxLength="20" FixedLength="false" Unicode="false" Nullable="false" />
+          <Property Name="issue_warehouse_id" Type="Int32" />
           <NavigationProperty Name="Ingredient" Relationship="Self.FK__Recipe__ingredie__3A4CA8FD" FromRole="Recipe" ToRole="Ingredients" />
           <NavigationProperty Name="Product" Relationship="Self.FK__Recipe__product___395884C4" FromRole="Recipe" ToRole="Products" />
         </EntityType>
@@ -1271,6 +1278,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <Property Name="price" Type="Decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="ingredient_id" Type="String" MaxLength="10" FixedLength="true" Unicode="true" />
           <Property Name="ingredient_quantity" Type="Decimal" Precision="12" Scale="3" />
+          <Property Name="issue_warehouse_id" Type="Int32" />
           <Property Name="status" Type="String" MaxLength="20" FixedLength="false" Unicode="false" Nullable="false" />
           <NavigationProperty Name="OrderDetailToppings" Relationship="Self.FK__OrderDeta__toppi__3493CFA7" FromRole="Toppings" ToRole="OrderDetailToppings" />
           <NavigationProperty Name="ProductToppings" Relationship="Self.FK__ProductTo__toppi__6754599E" FromRole="Toppings" ToRole="ProductToppings" />
@@ -1307,6 +1315,8 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <Property Name="type" Type="String" MaxLength="20" FixedLength="false" Unicode="false" Nullable="false" />
           <Property Name="value" Type="Decimal" Precision="12" Scale="2" Nullable="false" />
           <Property Name="min_order_amount" Type="Decimal" Precision="12" Scale="2" Nullable="false" />
+          <Property Name="minimum_rank" Type="String" MaxLength="8" FixedLength="false" Unicode="false" Nullable="false" />
+          <Property Name="is_birthday" Type="Boolean" Nullable="false" />
           <Property Name="start_date" Type="DateTime" Nullable="false" Precision="3" />
           <Property Name="end_date" Type="DateTime" Nullable="false" Precision="3" />
           <Property Name="status" Type="String" MaxLength="20" FixedLength="false" Unicode="false" Nullable="false" />
@@ -2024,6 +2034,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <EntitySetMapping Name="OrderDetailToppings">
             <EntityTypeMapping TypeName="QUANLYBANTRASUAModel.OrderDetailTopping">
               <MappingFragment StoreEntitySet="OrderDetailToppings">
+                <ScalarProperty Name="issue_warehouse_id" ColumnName="issue_warehouse_id" />
                 <ScalarProperty Name="id" ColumnName="id" />
                 <ScalarProperty Name="order_detail_id" ColumnName="order_detail_id" />
                 <ScalarProperty Name="topping_id" ColumnName="topping_id" />
@@ -2179,6 +2190,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <EntitySetMapping Name="Recipes">
             <EntityTypeMapping TypeName="QUANLYBANTRASUAModel.Recipe">
               <MappingFragment StoreEntitySet="Recipe">
+                <ScalarProperty Name="issue_warehouse_id" ColumnName="issue_warehouse_id" />
                 <ScalarProperty Name="recipe_id" ColumnName="recipe_id" />
                 <ScalarProperty Name="product_id" ColumnName="product_id" />
                 <ScalarProperty Name="size_id" ColumnName="size_id" />
@@ -2239,6 +2251,7 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
           <EntitySetMapping Name="Toppings">
             <EntityTypeMapping TypeName="QUANLYBANTRASUAModel.Topping">
               <MappingFragment StoreEntitySet="Toppings">
+                <ScalarProperty Name="issue_warehouse_id" ColumnName="issue_warehouse_id" />
                 <ScalarProperty Name="topping_id" ColumnName="topping_id" />
                 <ScalarProperty Name="ingredient_id" ColumnName="ingredient_id" />
                 <ScalarProperty Name="ingredient_quantity" ColumnName="ingredient_quantity" />
@@ -2271,6 +2284,8 @@ warning 6035: The relationship 'FK_Recipe_ProductSize' has columns that are not 
                 <ScalarProperty Name="type" ColumnName="type" />
                 <ScalarProperty Name="value" ColumnName="value" />
                 <ScalarProperty Name="min_order_amount" ColumnName="min_order_amount" />
+                <ScalarProperty Name="minimum_rank" ColumnName="minimum_rank" />
+                <ScalarProperty Name="is_birthday" ColumnName="is_birthday" />
                 <ScalarProperty Name="start_date" ColumnName="start_date" />
                 <ScalarProperty Name="end_date" ColumnName="end_date" />
                 <ScalarProperty Name="status" ColumnName="status" />

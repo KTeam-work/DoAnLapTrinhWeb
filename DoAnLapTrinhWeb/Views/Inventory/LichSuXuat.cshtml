@@ -32,7 +32,7 @@
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
                 <thead class="table-light">
-                    <tr><th>Thời điểm xuất</th><th>Mã đơn hàng</th><th>Kho</th><th>Nguyên liệu</th><th>Mã lô</th><th>Hạn dùng</th><th>Số lượng xuất</th></tr>
+                    <tr><th>Thời điểm xuất</th><th>Đơn hàng / Lý do xuất</th><th>Kho</th><th>Nguyên liệu</th><th>Mã lô</th><th>Hạn dùng</th><th>Số lượng xuất</th></tr>
                 </thead>
                 <tbody>
                     @if (Model.Count == 0)
@@ -43,7 +43,7 @@
                     {
                         <tr>
                             <td class="text-nowrap">@issue.IssuedAt.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td><strong>@(issue.OrderId ?? "—")</strong></td>
+                            <td><strong>@(issue.OrderId ?? issue.Reason ?? "—")</strong></td>
                             <td>@issue.Warehouse</td>
                             <td>@issue.Ingredient</td>
                             <td>@(issue.Batch ?? "Chưa lưu mã lô")</td>

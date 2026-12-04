@@ -1,4 +1,5 @@
 @model IEnumerable<DoAnLapTrinhWeb.Models.Voucher>
+@using DoAnLapTrinhWeb.Services
 
 @{
     ViewBag.Title = "Quản Lý Mã Giảm Giá";
@@ -194,7 +195,12 @@
                                 </div>
 
                                 <h6 class="voucher-title text-truncate" title="@item.code">Mã ưu đãi: @item.code</h6>
+                                @if (item.is_birthday)
+                                {
+                                    <p class="voucher-desc"><strong>Ưu đãi sinh nhật tự động</strong></p>
+                                }
                                 <p class="voucher-desc">Đơn tối thiểu: <strong>@item.min_order_amount.ToString("N0")đ</strong></p>
+                                <p class="voucher-desc">Hạng áp dụng: <strong>@MembershipRules.VoucherAudience(item.minimum_rank)</strong></p>
 
                                 <div class="code-box-wrap mb-2">
                                     <span class="code-text">@item.code</span>
@@ -203,7 +209,7 @@
 
                                 <div class="voucher-footer text-muted d-flex justify-content-between">
                                     <span><i class="fa-regular fa-calendar-check me-1"></i>Từ: @item.start_date.ToString("dd/MM/yy")</span>
-                                    <span><i class="fa-regular fa-clock me-1"></i>Đến: @item.end_date.ToString("dd/MM/yy")</span>
+                                    <span><i class="fa-regular fa-clock me-1"></i>@(item.is_birthday ? "Lặp lại hằng năm" : "Đến: " + item.end_date.ToString("dd/MM/yy"))</span>
                                 </div>
                             </div>
                         </div>
@@ -235,6 +241,12 @@
                           data-decimal-separator="@System.Globalization.CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator">
                         @Html.AntiForgeryToken()
                         <div class="row g-3">
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input type="checkbox" class="form-check-input" id="voucherIsBirthday">
+                                    <label for="voucherIsBirthday" class="form-check-label fw-semibold">Ưu đãi sinh nhật</label>
+                                </div>
+                            </div>
                             <div class="col-md-6">
                                 <label for="voucherCode" class="form-label fw-semibold fs-7">Mã Voucher <span class="text-danger">*</span></label>
                                 <input type="text" id="voucherCode" class="form-control rounded-3 text-uppercase fw-bold" placeholder="VD: GIAMGIA20K" maxlength="30" required aria-describedby="voucherCodeHint" style="letter-spacing: 1px;">
@@ -257,16 +269,26 @@
                                 <input type="text" id="voucherMinOrder" class="form-control rounded-3" placeholder="VD: 50.000" inputmode="numeric" value="0" aria-describedby="voucherMinimumHint">
                                 <div id="voucherMinimumHint" class="form-text">Nhập 0 nếu mã áp dụng cho mọi giá trị đơn hàng.</div>
                             </div>
-                            <div class="col-md-6">
-                                <label for="voucherStartDate" class="form-label fw-semibold fs-7">Ngày Bắt Đầu <span class="text-danger">*</span></label>
-                                <input type="datetime-local" id="voucherStartDate" class="form-control rounded-3" required>
+                            <div class="col-12">
+                                <label for="voucherMinimumRank" class="form-label fw-semibold fs-7">Hạng tối thiểu</label>
+                                <select id="voucherMinimumRank" class="form-select rounded-3">
+                                    <option value="Standard">Tất cả</option>
+                                    <option value="Gold">Gold trở lên</option>
+                                    <option value="VIP">Chỉ VIP</option>
+                                </select>
                             </div>
                             <div class="col-md-6">
+                                <label for="voucherStartDate" class="form-label fw-semibold fs-7">Ngày Bắt Đầu <span class="text-danger">*</span></label>
+                                <input type="datetime-local" id="voucherStartDate" class="form-control rounded-3"
+                                       min="@now.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" required>
+                            </div>
+                            <div class="col-md-6" id="voucherEndDateField">
                                 <label for="voucherEndDate" class="form-label fw-semibold fs-7">Ngày Kết Thúc <span class="text-danger">*</span></label>
                                 <input type="datetime-local" id="voucherEndDate" class="form-control rounded-3" required>
                             </div>
                         </div>
-                        <p class="form-text mb-0 mt-3">Voucher mới được thông báo qua chuông và email cho khách hàng đang hoạt động.</p>
+                        <p class="form-text mb-0 mt-3" id="regularVoucherHint">Khách hàng đang hoạt động và đủ hạng sẽ nhận thông báo qua chuông và email.</p>
+                        <p class="form-text mb-0 mt-3 d-none" id="birthdayVoucherHint">Tự áp dụng khi thanh toán đúng ngày sinh, một lần mỗi khách mỗi năm.</p>
                     </form>
                 </div>
                 <div class="modal-footer border-top-0 pt-0">
@@ -285,7 +307,16 @@
         const fixedVoucherValue = document.getElementById('voucherValue');
         const percentVoucherValue = document.getElementById('voucherPercentValue');
         const minimumInput = document.getElementById('voucherMinOrder');
+        const startInput = document.getElementById('voucherStartDate');
         const amountPattern = /^(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)$/;
+
+        function refreshVoucherStartMinimum() {
+            const now = new Date();
+            startInput.min = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        }
+
+        document.getElementById('createVoucherModal').addEventListener('show.bs.modal', refreshVoucherStartMinimum);
+        startInput.addEventListener('focus', refreshVoucherStartMinimum);
 
         // 1. Tự động đổi label gợi ý khi đổi loại giảm giá
         const discountType = document.getElementById("modalDiscountType");
@@ -367,6 +398,17 @@
         }
 
         // 4. Lưu Voucher mới qua AJAX
+        const birthdayInput = document.getElementById('voucherIsBirthday');
+        function updateBirthdayFields() {
+            const isBirthday = birthdayInput.checked;
+            document.getElementById('voucherEndDateField').classList.toggle('d-none', isBirthday);
+            document.getElementById('voucherEndDate').required = !isBirthday;
+            document.getElementById('regularVoucherHint').classList.toggle('d-none', isBirthday);
+            document.getElementById('birthdayVoucherHint').classList.toggle('d-none', !isBirthday);
+        }
+        birthdayInput.addEventListener('change', updateBirthdayFields);
+        updateBirthdayFields();
+
         document.getElementById('formCreateVoucher').addEventListener('submit', async function (event) {
             event.preventDefault();
             const button = document.getElementById('saveVoucherButton');
@@ -374,7 +416,6 @@
 
             const codeInput = document.getElementById('voucherCode');
             const typeInput = document.getElementById('modalDiscountType');
-            const startInput = document.getElementById('voucherStartDate');
             const endInput = document.getElementById('voucherEndDate');
             const code = codeInput.value.trim();
             const type = typeInput.value;
@@ -409,9 +450,14 @@
             if (type === 'Fixed' && minimum > 0 && value > minimum)
                 return showFieldError(valueInput, 'Tiền giảm cố định không được vượt mức đơn hàng tối thiểu đã đặt.');
             if (!Number.isFinite(start)) return showFieldError(startInput, 'Vui lòng chọn ngày giờ bắt đầu hợp lệ.');
-            if (!Number.isFinite(end)) return showFieldError(endInput, 'Vui lòng chọn ngày giờ kết thúc hợp lệ.');
-            if (end <= start) return showFieldError(endInput, 'Ngày giờ kết thúc phải sau ngày giờ bắt đầu.');
-            if (end <= Date.now()) return showFieldError(endInput, 'Ngày giờ kết thúc phải ở tương lai.');
+            refreshVoucherStartMinimum();
+            if (startInput.validity.rangeUnderflow)
+                return showFieldError(startInput, 'Ngày giờ bắt đầu phải từ thời điểm hiện tại trở đi.');
+            if (!birthdayInput.checked) {
+                if (!Number.isFinite(end)) return showFieldError(endInput, 'Vui lòng chọn ngày giờ kết thúc hợp lệ.');
+                if (end <= start) return showFieldError(endInput, 'Ngày giờ kết thúc phải sau ngày giờ bắt đầu.');
+                if (end <= Date.now()) return showFieldError(endInput, 'Ngày giờ kết thúc phải ở tương lai.');
+            }
 
             button.disabled = true;
             try {
@@ -421,8 +467,10 @@
                     type: type,
                     value: String(value).replace('.', this.dataset.decimalSeparator),
                     min_order_amount: minimum,
+                    minimumRank: document.getElementById('voucherMinimumRank').value,
+                    isBirthday: birthdayInput.checked,
                     start_date: startInput.value,
-                    end_date: endInput.value
+                    end_date: birthdayInput.checked ? '' : endInput.value
                 });
                 await AppDialog.show(res.message, res.success ? 'success' : 'error');
                 if (res.success) location.reload();

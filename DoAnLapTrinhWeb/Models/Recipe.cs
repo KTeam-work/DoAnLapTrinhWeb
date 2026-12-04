@@ -20,6 +20,7 @@ namespace DoAnLapTrinhWeb.Models
         public string ingredient_id { get; set; }
         public decimal quantity { get; set; }
         public string unit { get; set; }
+        public Nullable<int> issue_warehouse_id { get; set; }
     
         public virtual Ingredient Ingredient { get; set; }
         public virtual Product Product { get; set; }

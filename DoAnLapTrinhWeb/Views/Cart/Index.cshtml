@@ -85,12 +85,8 @@
                                 <!-- Chi tiết Option -->
                                 <div class="text-muted small mb-2 border-start border-2 ps-2 ms-1" style="border-color: var(--lumitea-primary) !important;">
                                     <div class="d-flex justify-content-between mb-1">
-                                        <span>Ly cơ bản</span>
-                                        <span class="fw-medium text-dark">@item.BasePrice.ToString("N0") đ</span>
-                                    </div>
-                                    <div class="d-flex justify-content-between mb-1">
                                         <span><span class="badge bg-light text-dark border p-1 me-1">Size @item.SizeName</span></span>
-                                        <span class="fw-medium text-dark">+ @item.SizePrice.ToString("N0") đ</span>
+                                        <span class="fw-medium text-dark">@item.SizePrice.ToString("N0") đ</span>
                                     </div>
 
                                     @if (item.Toppings != null && item.Toppings.Any())
@@ -120,11 +116,11 @@
                                                 var inStock = availableToppings.Contains(id);
                                                 <label class="form-check d-flex align-items-center gap-2 mb-1">
                                                     <input type="checkbox" name="toppingIds" value="@id" class="form-check-input"
-                                                           checked="@(selected ? "checked" : null)" disabled="@(!inStock && !selected ? "disabled" : null)" />
+                                                           checked="@(selected && inStock ? "checked" : null)" disabled="@(!inStock ? "disabled" : null)" />
                                                     <span>@option.name (+@option.price.ToString("N0") đ)</span>
                                                     @if (!inStock)
                                                     {
-                                                        <span class="text-danger">Tạm hết</span>
+                                                        <span class="text-danger">Tạm chưa có</span>
                                                     }
                                                 </label>
                                             }

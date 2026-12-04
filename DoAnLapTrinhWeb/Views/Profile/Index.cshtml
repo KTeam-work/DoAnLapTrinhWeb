@@ -5,6 +5,8 @@
     ViewBag.Active = "profile";
     string role = Model.role_id?.Trim();
     var birthday = ViewBag.Birthday as DateTime?;
+    var loyaltyPoints = (int?)ViewBag.LoyaltyPoints ?? 0;
+    var completedOrderSpend = (decimal?)ViewBag.CompletedOrderSpend ?? 0m;
     string roleLabel;
     string accessLabel;
     string roleDescription;
@@ -308,20 +310,37 @@
                 <p>Mã tài khoản: <b>@Model.user_id</b> &bull; Tham gia từ: @Model.created_at.ToString("dd/MM/yyyy")</p>
             </div>
 
-            <!-- Các chỉ số thực tế thay vì điểm tích luỹ khách hàng -->
             <div class="stat-bar">
-                <div class="stat-item">
-                    <b>Hoạt động</b>
-                    <span>Trạng thái tài khoản</span>
-                </div>
-                <div class="stat-item">
-                    <b>@accessLabel</b>
-                    <span>@(role == "R01" || role == "R02" ? "Phân quyền hệ thống" : "Loại tài khoản")</span>
-                </div>
-                <div class="stat-item">
-                    <b>@Model.created_at.ToString("MM/yyyy")</b>
-                    <span>Ngày gia nhập</span>
-                </div>
+                @if (role == "R03")
+                {
+                    <div class="stat-item">
+                        <b>@loyaltyPoints.ToString("N0") điểm</b>
+                        <span>Điểm có thể dùng</span>
+                    </div>
+                    <div class="stat-item">
+                        <b>@ViewBag.MembershipRank</b>
+                        <span>Hạng hiện tại</span>
+                    </div>
+                    <div class="stat-item">
+                        <b>@completedOrderSpend.ToString("N0") đ</b>
+                        <span>Chi tiêu đơn đã hoàn tất</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="stat-item">
+                        <b>Hoạt động</b>
+                        <span>Trạng thái tài khoản</span>
+                    </div>
+                    <div class="stat-item">
+                        <b>@accessLabel</b>
+                        <span>@(role == "R01" || role == "R02" ? "Phân quyền hệ thống" : "Loại tài khoản")</span>
+                    </div>
+                    <div class="stat-item">
+                        <b>@Model.created_at.ToString("MM/yyyy")</b>
+                        <span>Ngày gia nhập</span>
+                    </div>
+                }
             </div>
         </div>
     </div>
@@ -362,7 +381,7 @@
                     <div class="form-group">
                         <label for="Birthday">Ngày sinh (không bắt buộc)</label>
                         @Html.TextBox("Birthday", birthday?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), new { type = "date", max = DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), autocomplete = "bday", aria_describedby = "birthdayHint birthdayError" })
-                        <small class="d-block text-muted" id="birthdayHint">Thêm ngày sinh để LumiTea có thể gửi ưu đãi vào dịp sinh nhật của bạn.</small>
+                        <small class="d-block text-muted" id="birthdayHint">Thêm ngày sinh để nhận ưu đãi sinh nhật khi đặt hàng.</small>
                         @Html.ValidationMessage("Birthday", "", new { id = "birthdayError", @class = "text-danger small" })
                     </div>
                 }

@@ -523,6 +523,7 @@ namespace DoAnLapTrinhWeb.Controllers
             ViewBag.CanDeleteProduct = !ProductsWithReferences().Contains(trimmedId);
             ViewBag.Categories = db.Categories.ToList();
             ViewBag.SizeDefinitions = db.SizeDefinitions.AsNoTracking().OrderBy(size => size.id).ToList();
+            ViewBag.ActiveToppings = db.Toppings.AsNoTracking().Where(t => t.status == "Active").OrderBy(t => t.name).ToList();
 
             // DANH SÁCH ẢNH ĐỂ CHỌN KHI CHỈNH SỬA
             string assetsPath = Server.MapPath("~/Assets");
@@ -561,7 +562,7 @@ namespace DoAnLapTrinhWeb.Controllers
             decimal? priceM,
             decimal? priceL,
             string image_url,
-            bool remove_image = false, SizePriceInput[] sizePrices = null)
+            bool remove_image = false, SizePriceInput[] sizePrices = null, bool updateToppings = false, string[] toppingIds = null)
         {
             using (var transaction = db.Database.BeginTransaction())
             try
@@ -597,6 +598,12 @@ namespace DoAnLapTrinhWeb.Controllers
                     });
                 }
 
+                var trimmedName = name.Trim();
+                if (trimmedName.Length > 150)
+                    return Json(new { success = false, message = "Tên sản phẩm tối đa 150 ký tự." });
+                if (description?.Length > 500)
+                    return Json(new { success = false, message = "Mô tả sản phẩm tối đa 500 ký tự." });
+
                 var prices = ResolveSizePrices(sizePrices, priceS, priceM, priceL);
 
                 if (remove_image)
@@ -628,7 +635,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 // =================================================
                 // CẬP NHẬT TÊN
                 // =================================================
-                prod.name = name.Trim();
+                prod.name = trimmedName;
 
                 // =================================================
                 // CẬP NHẬT DANH MỤC
@@ -698,6 +705,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 if (prod.status == "Available" && !db.ProductSizes.Local.Any(s => s.product_id.Trim() == trimmedId && s.status == "Active"))
                     return Json(new { success = false, message = "Sản phẩm đang bán cần ít nhất một size đang sử dụng." });
 
+                if (updateToppings) UpdateProductToppings(trimmedId, toppingIds ?? Array.Empty<string>());
+
                 db.SaveChanges();
                 transaction.Commit();
                 return Json(new { success = true, message = "Cập nhật sản phẩm thành công!" });
@@ -718,6 +727,32 @@ namespace DoAnLapTrinhWeb.Controllers
                     success = false,
                     message = "Lỗi khi cập nhật: " + inner.Message
                 });
+            }
+        }
+
+        private void UpdateProductToppings(string productId, IEnumerable<string> toppingIds)
+        {
+            var selected = new HashSet<string>(toppingIds.Select(id => (id ?? "").Trim()), StringComparer.OrdinalIgnoreCase);
+            var activeToppings = db.Toppings.Where(t => t.status == "Active").Select(t => t.topping_id).ToList()
+                .ToDictionary(id => id.Trim(), StringComparer.OrdinalIgnoreCase);
+            if (selected.Any(id => !activeToppings.ContainsKey(id)))
+                throw new InvalidDataException("Có topping đã ngừng bán hoặc không còn tồn tại. Hãy tải lại trang để chọn lại.");
+
+            var existing = db.ProductToppings.Where(pt => pt.product_id == productId).ToList()
+                .ToDictionary(pt => pt.topping_id.Trim(), StringComparer.OrdinalIgnoreCase);
+
+            db.ProductToppings.RemoveRange(existing.Where(entry => activeToppings.ContainsKey(entry.Key) && !selected.Contains(entry.Key))
+                .Select(entry => entry.Value));
+            foreach (var id in selected)
+            {
+                if (existing.TryGetValue(id, out var link))
+                    link.is_allowed = true;
+                else
+                    db.ProductToppings.Add(new ProductTopping
+                    {
+                        id = OrderRules.NewId("PT"), product_id = productId,
+                        topping_id = activeToppings[id], is_allowed = true
+                    });
             }
         }
 

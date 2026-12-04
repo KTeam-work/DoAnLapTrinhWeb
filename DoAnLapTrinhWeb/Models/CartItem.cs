@@ -18,7 +18,6 @@ namespace DoAnLapTrinhWeb.Models
         public string ProductId { get; set; }
         public string ProductName { get; set; }
         public string ImageUrl { get; set; }
-        public decimal BasePrice { get; set; }
 
         // 2. Tùy chọn Size
         public string SizeId { get; set; }
@@ -42,7 +41,7 @@ namespace DoAnLapTrinhWeb.Models
                 {
                     toppingsTotal = Toppings.Sum(t => t.Price);
                 }
-                return (BasePrice + SizePrice + toppingsTotal) * Quantity;
+                return (SizePrice + toppingsTotal) * Quantity;
             }
         }
     }

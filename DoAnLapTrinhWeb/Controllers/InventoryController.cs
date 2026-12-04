@@ -138,7 +138,7 @@ namespace DoAnLapTrinhWeb.Controllers
 
             var issues = db.Database.SqlQuery<InventoryLotIssue>(
                 "SELECT t.created_at AS IssuedAt, RTRIM(d.order_id) AS OrderId, w.name AS Warehouse, " +
-                "i.name AS Ingredient, i.unit AS Unit, l.batch_no AS Batch, l.expiry_date AS Expiry, t.quantity AS Quantity " +
+                "i.name AS Ingredient, i.unit AS Unit, l.batch_no AS Batch, l.expiry_date AS Expiry, t.quantity AS Quantity, t.reason AS Reason " +
                 "FROM dbo.InventoryTransactions t JOIN dbo.Warehouses w ON w.id = t.warehouse_id " +
                 "JOIN dbo.Ingredients i ON i.ingredient_id = t.ingredient_id " +
                 "LEFT JOIN dbo.WarehouseIngredientLots l ON l.lot_id = t.lot_id " +
@@ -186,6 +186,128 @@ namespace DoAnLapTrinhWeb.Controllers
         private SelectList GetWarehouseFilter(int? warehouseId)
         {
             return new SelectList(db.Warehouses.OrderBy(w => w.name).ToList(), "id", "name", warehouseId);
+        }
+
+        private const string TransferSummarySql =
+            "SELECT t.transfer_id AS Id, t.transfer_number AS Number, s.name AS Source, d.name AS Destination, " +
+            "u.full_name AS CreatedBy, t.created_at AS CreatedAt, t.note AS Note " +
+            "FROM dbo.WarehouseTransfers t JOIN dbo.Warehouses s ON s.id = t.source_warehouse_id " +
+            "JOIN dbo.Warehouses d ON d.id = t.destination_warehouse_id JOIN dbo.Users u ON u.user_id = t.created_by ";
+
+        [HttpGet]
+        public ActionResult ChuyenKho(int? sourceWarehouseId, Guid? id)
+        {
+            ViewBag.TransferReady = db.Database.SqlQuery<int>(
+                "SELECT CASE WHEN OBJECT_ID(N'dbo.WarehouseTransfers', N'U') IS NOT NULL " +
+                "AND OBJECT_ID(N'dbo.WarehouseTransferLines', N'U') IS NOT NULL THEN 1 ELSE 0 END").Single() == 1;
+            if (ViewBag.TransferReady == false)
+                return View(new List<WarehouseTransfer>());
+
+            ViewBag.SourceWarehouses = GetWarehouseFilter(sourceWarehouseId);
+            ViewBag.DestinationWarehouses = GetWarehouseFilter(null);
+            ViewBag.TransferId = Guid.NewGuid();
+            if (id.HasValue)
+            {
+                var receipt = db.Database.SqlQuery<WarehouseTransfer>(TransferSummarySql + "WHERE t.transfer_id = @p0", id.Value)
+                    .SingleOrDefault();
+                if (receipt == null) return HttpNotFound();
+                receipt.Lots = db.Database.SqlQuery<WarehouseTransferLot>(
+                    "SELECT l.lot_id AS Id, RTRIM(i.ingredient_id) AS IngredientId, i.name AS Ingredient, i.unit AS Unit, " +
+                    "l.batch_no AS Batch, l.expiry_date AS Expiry, d.quantity AS Quantity " +
+                    "FROM dbo.WarehouseTransferLines d JOIN dbo.WarehouseIngredientLots l ON l.lot_id = d.source_lot_id " +
+                    "JOIN dbo.Ingredients i ON i.ingredient_id = l.ingredient_id " +
+                    "WHERE d.transfer_id = @p0 ORDER BY i.name, l.expiry_date, l.lot_id", id.Value).ToList();
+                ViewBag.Receipt = receipt;
+            }
+
+            return View(db.Database.SqlQuery<WarehouseTransfer>(
+                TransferSummarySql + "ORDER BY t.transfer_number DESC OFFSET 0 ROWS FETCH NEXT 25 ROWS ONLY").ToList());
+        }
+
+        [HttpGet]
+        public JsonResult LoChuyenKho(int sourceWarehouseId)
+        {
+            var today = DateTime.Today;
+            var available = WarehouseStockService.GetSellableStock(db, sourceWarehouseId, "", today);
+            var lots = WarehouseStockService.GetTransferLots(db, sourceWarehouseId, today)
+                .Where(l => available.TryGetValue(l.IngredientId, out var free) && free > 0)
+                .Select(l => new
+                {
+                    l.Id, l.Ingredient, l.Unit, l.Batch,
+                    Expiry = l.Expiry.ToString("dd/MM/yyyy"),
+                    Quantity = Math.Min(l.Quantity, available[l.IngredientId])
+                });
+            return Json(lots, JsonRequestBehavior.AllowGet);
+        }
+
+        public class TransferLineInput
+        {
+            public int LotId { get; set; }
+            public string Quantity { get; set; }
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public JsonResult LuuPhieuChuyenKho(Guid? transferId, int? sourceWarehouseId, int? destinationWarehouseId,
+            List<TransferLineInput> lines, string note)
+        {
+            var actor = RequestAccess.UserId(Session);
+            if (!ModelState.IsValid || string.IsNullOrEmpty(actor) || transferId.GetValueOrDefault() == Guid.Empty ||
+                sourceWarehouseId.GetValueOrDefault() <= 0 || destinationWarehouseId.GetValueOrDefault() <= 0 ||
+                sourceWarehouseId == destinationWarehouseId)
+                return Json(new { success = false, message = "Vui lòng chọn kho nguồn và kho đích khác nhau." });
+
+            note = note?.Trim();
+            if (lines == null || lines.Count == 0 || lines.Count > 30 || (note?.Length ?? 0) > 250)
+                return Json(new { success = false, message = "Phiếu cần từ 1 đến 30 lô. Ghi chú tối đa 250 ký tự." });
+
+            var quantities = new Dictionary<int, decimal>();
+            foreach (var line in lines)
+            {
+                if (line == null || line.LotId <= 0 || quantities.ContainsKey(line.LotId) ||
+                    !decimal.TryParse(line.Quantity?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                        CultureInfo.InvariantCulture, out var quantity) ||
+                    quantity <= 0 || quantity > 999999999.999m || decimal.Round(quantity, 3) != quantity)
+                    return Json(new { success = false, message = "Mỗi lô chỉ được chọn một lần. Số lượng phải lớn hơn 0 và có tối đa 3 chữ số thập phân." });
+                quantities.Add(line.LotId, quantity);
+            }
+
+            var id = transferId.Value;
+            var source = sourceWarehouseId.Value;
+            var destination = destinationWarehouseId.Value;
+            try
+            {
+                using (var transaction = db.Database.BeginTransaction())
+                {
+                    WarehouseStockService.LockOrderStock(db);
+                    var previousActor = db.Database.SqlQuery<string>(
+                        "SELECT RTRIM(created_by) FROM dbo.WarehouseTransfers WHERE transfer_id = @p0", id).SingleOrDefault();
+                    if (previousActor == null)
+                    {
+                        if (db.Warehouses.Count(w => w.id == source || w.id == destination) != 2)
+                            return Json(new { success = false, message = "Kho nguồn hoặc kho đích không tồn tại." });
+
+                        WarehouseStockService.TransferStock(db, id, source, destination, quantities, note, actor, DateTime.Now);
+                    }
+                    else if (!string.Equals(previousActor, actor, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Json(new { success = false, message = "Phiếu đã được sử dụng. Vui lòng tải lại trang." });
+                    }
+
+                    transaction.Commit();
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Json(new { success = false, message = ex.Message });
+            }
+            catch (Exception ex) when (ex is SqlException || ex is DbUpdateException)
+            {
+                System.Diagnostics.Trace.TraceError("Could not transfer warehouse stock: {0}", ex);
+                return Json(new { success = false, message = "Không thể lưu phiếu chuyển kho. Vui lòng kiểm tra dữ liệu và thử lại." });
+            }
+
+            return Json(new { success = true, url = Url.Action("ChuyenKho", new { id }) });
         }
 
         [HttpPost]
@@ -446,12 +568,32 @@ namespace DoAnLapTrinhWeb.Controllers
                     if (!ids.SetEquals(details.Select(d => d.po_detail_id.Trim())))
                         throw new InvalidOperationException("Danh sách lô không khớp các dòng trên phiếu.");
 
+                    var ingredientIds = details.Select(d => d.ingredient_id.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+                    var ingredients = db.Ingredients
+                        .Where(i => ingredientIds.Contains(i.ingredient_id.Trim()))
+                        .ToList()
+                        .ToDictionary(i => i.ingredient_id.Trim(), StringComparer.OrdinalIgnoreCase);
+                    if (ingredients.Count != ingredientIds.Length)
+                        throw new InvalidOperationException("Có nguyên liệu trên phiếu không còn tồn tại.");
+
                     var lots = request.items.ToDictionary(i => i.pod_id.Trim(), StringComparer.OrdinalIgnoreCase);
                     foreach (var detail in details.OrderBy(d => d.ingredient_id))
                     {
                         var lot = lots[detail.po_detail_id.Trim()];
-                        detail.batch_no = lot.batch_no.Trim();
-                        detail.expiry_date = lot.expiry_date.Value.Date;
+                        var batch = lot.batch_no.Trim();
+                        var expiry = lot.expiry_date.Value.Date;
+                        var duplicateBatchCount = db.Database.SqlQuery<int>(
+                            "SELECT COUNT(*) FROM dbo.WarehouseIngredientLots WITH (UPDLOCK, HOLDLOCK) " +
+                            "WHERE warehouse_id = @p0 AND ingredient_id = @p1 AND batch_no = @p2 AND expiry_date = @p3",
+                            po.warehouse_id.Value, detail.ingredient_id.Trim(), batch, expiry).Single();
+                        if (duplicateBatchCount > 0)
+                            throw new InvalidOperationException(
+                                "Mã lô '" + batch + "' đã tồn tại cho nguyên liệu này tại kho với cùng hạn sử dụng.");
+
+                        detail.batch_no = batch;
+                        detail.expiry_date = expiry;
+                        ingredients[detail.ingredient_id.Trim()].issue_warehouse_id = po.warehouse_id.Value;
                         var lotId = WarehouseStockService.ReceiveStock(db, po.warehouse_id.Value, detail);
                         WarehouseStockService.RecordTransaction(db, OrderRules.NewId("TX"), detail.ingredient_id,
                             po.warehouse_id.Value, detail.quantity, "IN", detail.po_detail_id, null,
@@ -461,7 +603,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     po.status = "Completed";
                     db.SaveChanges();
                     transaction.Commit();
-                    return Json(new { success = true, message = "Đã lưu mã lô, hạn sử dụng và cập nhật tồn kho." });
+                    return Json(new { success = true, message = "Đã lưu mã lô, hạn sử dụng, cập nhật tồn kho và kho xuất pha chế theo kho nhập." });
                 }
                 catch (InvalidOperationException ex) { return Json(new { success = false, message = ex.Message }); }
                 catch (Exception ex) when (ex is DbUpdateException || ex is SqlException)

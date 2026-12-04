@@ -824,21 +824,21 @@ INSERT [dbo].[Toppings] ([topping_id], [name], [price], [status]) VALUES (N'TOP0
 INSERT [dbo].[Vouchers] ([voucher_id], [code], [type], [value], [min_order_amount], [start_date], [end_date], [status]) VALUES (N'VOU01     ', N'GIAMGIA10', N'Percent', CAST(10.00 AS Decimal(12, 2)), CAST(50000.00 AS Decimal(12, 2)), CAST(N'2026-01-01T00:00:00.000' AS DateTime), CAST(N'2026-12-31T00:00:00.000' AS DateTime), N'Active')
 INSERT [dbo].[Vouchers] ([voucher_id], [code], [type], [value], [min_order_amount], [start_date], [end_date], [status]) VALUES (N'VOU02     ', N'FREESHIP', N'Fixed', CAST(15000.00 AS Decimal(12, 2)), CAST(40000.00 AS Decimal(12, 2)), CAST(N'2026-01-01T00:00:00.000' AS DateTime), CAST(N'2026-12-31T00:00:00.000' AS DateTime), N'Active')
 
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD01     ', N'CAT01     ', N'Trà Sữa Trân Châu Hoàng Gia', CAST(35000.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_chan_chau_duong_den.jpg', N'Available', N'Cốt hồng trà đậm đà kết hợp bột sữa Indo béo ngậy và trân châu đường đen')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD02     ', N'CAT01     ', N'Trà Sữa Oolong Nướng', CAST(38000.00 AS Decimal(12, 2)), N'~/Assets/o_long_sua_nuong.jpg', N'Available', N'Hương vị trà oolong sấy thơm lừng hòa quyện sữa tươi')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD03     ', N'CAT02     ', N'Trà Đào Cam Sả Tươi', CAST(32000.00 AS Decimal(12, 2)), N'~/Assets/tra_dao_cam_sa.jpg', N'Available', N'Trà thanh nhiệt kết hợp đào ngâm giòn ngọt và cam tươi')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD04     ', N'CAT01     ', N'Trà Sữa Khoai Môn Trân Châu', CAST(38000.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_khoai_mon_chan_trau.jpg', N'Available', N'Hương vị khoai môn bùi béo kết hợp cùng trân châu dai ngon')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD05     ', N'CAT01     ', N'Trà Sữa Matcha Trân Châu', CAST(38000.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_matcha_tran_chau.jpg', N'Available', N'Hương thơm thanh mát từ matcha Nhật Bản kết hợp cùng trân châu')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD06     ', N'CAT01     ', N'Trà Sữa Tinh Than Tre', CAST(40000.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_tinh_than_tre.jpg', N'Available', N'Đồ uống độc đáo với tinh than tre thanh lọc cơ thể')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD07     ', N'CAT02     ', N'Trà Xoài Kim Cheese', CAST(45000.00 AS Decimal(12, 2)), N'~/Assets/tra_xoai_kim_chese.jpg', N'Available', N'Trà xoài tươi mát phủ lớp kem cheese mặn béo ngậy')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD08     ', N'CAT01     ', N'Khoai Môn Sữa Dừa', CAST(40000.00 AS Decimal(12, 2)), N'~/Assets/khoai_mon_sua_dua.jpg', N'Available', N'Sự hòa quyện hoàn hảo giữa khoai môn dẻo và nước cốt dừa thơm béo')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD09     ', N'CAT01     ', N'Caramel Macchiato Đá Xay', CAST(48000.00 AS Decimal(12, 2)), N'~/Assets/ca_phe_caramel_macchiato_da_xay.jpg', N'Available', N'Cà phê đá xay mát lạnh kết hợp sốt caramel ngọt ngào')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD10     ', N'CAT01     ', N'Sô Cô La Đá Xay', CAST(45000.00 AS Decimal(12, 2)), N'~/Assets/so_co_la_da_xay.jpg', N'Available', N'Sô cô la đậm vị đá xay mát lạnh giải nhiệt mùa hè')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD11     ', N'CAT01     ', N'Sô Cô La Macchiato', CAST(45000.00 AS Decimal(12, 2)), N'~/Assets/so_co_la_macchiato.jpg', N'Available', N'Sô cô la nguyên chất đậm đà phủ lớp macchiato mềm mịn')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD12     ', N'CAT01     ', N'Matcha Đá Xay Kem Tươi', CAST(48000.00 AS Decimal(12, 2)), N'~/Assets/matcha_da_xay_kem_tuoi.jpg', N'Available', N'Matcha nguyên chất đá xay mát lạnh phủ kem tươi béo ngậy')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD13     ', N'CAT02     ', N'Matcha Dâu Tây Latte', CAST(45000.00 AS Decimal(12, 2)), N'~/Assets/matcha_dau_tay_latte.jpg', N'Available', N'Sự kết hợp đẹp mắt và ngon miệng giữa matcha và mứt dâu tây tươi')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD14     ', N'CAT01     ', N'Matcha Latte Oreo', CAST(45000.00 AS Decimal(12, 2)), N'~/Assets/matcha_latte_oreo.jpg', N'Available', N'Matcha latte kết hợp vụn bánh oreo giòn rụm lạ miệng')
-INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD15     ', N'CAT02     ', N'Strawberry Latte', CAST(42000.00 AS Decimal(12, 2)), N'~/Assets/strawberry_latte.jpg', N'Available', N'Sữa tươi thanh trùng kết hợp cùng mứt dâu tây chua ngọt mát lành')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD01     ', N'CAT01     ', N'Trà Sữa Trân Châu Hoàng Gia', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_chan_chau_duong_den.jpg', N'Available', N'Cốt hồng trà đậm đà kết hợp bột sữa Indo béo ngậy và trân châu đường đen')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD02     ', N'CAT01     ', N'Trà Sữa Oolong Nướng', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/o_long_sua_nuong.jpg', N'Available', N'Hương vị trà oolong sấy thơm lừng hòa quyện sữa tươi')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD03     ', N'CAT02     ', N'Trà Đào Cam Sả Tươi', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/tra_dao_cam_sa.jpg', N'Available', N'Trà thanh nhiệt kết hợp đào ngâm giòn ngọt và cam tươi')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD04     ', N'CAT01     ', N'Trà Sữa Khoai Môn Trân Châu', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_khoai_mon_chan_trau.jpg', N'Available', N'Hương vị khoai môn bùi béo kết hợp cùng trân châu dai ngon')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD05     ', N'CAT01     ', N'Trà Sữa Matcha Trân Châu', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_matcha_tran_chau.jpg', N'Available', N'Hương thơm thanh mát từ matcha Nhật Bản kết hợp cùng trân châu')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD06     ', N'CAT01     ', N'Trà Sữa Tinh Than Tre', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/tra_sua_tinh_than_tre.jpg', N'Available', N'Đồ uống độc đáo với tinh than tre thanh lọc cơ thể')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD07     ', N'CAT02     ', N'Trà Xoài Kim Cheese', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/tra_xoai_kim_chese.jpg', N'Available', N'Trà xoài tươi mát phủ lớp kem cheese mặn béo ngậy')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD08     ', N'CAT01     ', N'Khoai Môn Sữa Dừa', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/khoai_mon_sua_dua.jpg', N'Available', N'Sự hòa quyện hoàn hảo giữa khoai môn dẻo và nước cốt dừa thơm béo')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD09     ', N'CAT01     ', N'Caramel Macchiato Đá Xay', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/ca_phe_caramel_macchiato_da_xay.jpg', N'Available', N'Cà phê đá xay mát lạnh kết hợp sốt caramel ngọt ngào')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD10     ', N'CAT01     ', N'Sô Cô La Đá Xay', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/so_co_la_da_xay.jpg', N'Available', N'Sô cô la đậm vị đá xay mát lạnh giải nhiệt mùa hè')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD11     ', N'CAT01     ', N'Sô Cô La Macchiato', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/so_co_la_macchiato.jpg', N'Available', N'Sô cô la nguyên chất đậm đà phủ lớp macchiato mềm mịn')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD12     ', N'CAT01     ', N'Matcha Đá Xay Kem Tươi', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/matcha_da_xay_kem_tuoi.jpg', N'Available', N'Matcha nguyên chất đá xay mát lạnh phủ kem tươi béo ngậy')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD13     ', N'CAT02     ', N'Matcha Dâu Tây Latte', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/matcha_dau_tay_latte.jpg', N'Available', N'Sự kết hợp đẹp mắt và ngon miệng giữa matcha và mứt dâu tây tươi')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD14     ', N'CAT01     ', N'Matcha Latte Oreo', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/matcha_latte_oreo.jpg', N'Available', N'Matcha latte kết hợp vụn bánh oreo giòn rụm lạ miệng')
+INSERT [dbo].[Products] ([product_id], [category_id], [name], [base_price], [image_url], [status], [description]) VALUES (N'PRD15     ', N'CAT02     ', N'Strawberry Latte', CAST(0.00 AS Decimal(12, 2)), N'~/Assets/strawberry_latte.jpg', N'Available', N'Sữa tươi thanh trùng kết hợp cùng mứt dâu tây chua ngọt mát lành')
 
 INSERT [dbo].[Users] ([user_id], [role_id], [username], [password], [full_name], [email], [phone], [status], [created_at]) VALUES (N'U01       ', N'R01       ', N'admin_ky', N'123456', N'Nguyễn Tấn Kỳ', N'ky@gmail.com', N'0909123456', N'Active', CAST(N'2026-11-10T17:09:55.543' AS DateTime))
 INSERT [dbo].[Users] ([user_id], [role_id], [username], [password], [full_name], [email], [phone], [status], [created_at]) VALUES (N'U02       ', N'R02       ', N'nhanvien1', N'123456', N'Trần Văn Nhân Viên', N'nv1@gmail.com', N'0909654321', N'Active', CAST(N'2026-11-10T17:09:55.543' AS DateTime))
@@ -861,38 +861,38 @@ INSERT [dbo].[Notifications] ([Id], [UserId], [Title], [Message], [Type], [Refer
 INSERT [dbo].[Notifications] ([Id], [UserId], [Title], [Message], [Type], [ReferenceId], [ReferenceType], [ReadAt], [CreatedAt]) VALUES (5, N'U01       ', N'Chào mừng đến trang Quản trị LumiTea!', N'Hệ thống vận hành LumiTea đã sẵn sàng. Bạn có thể theo dõi đơn hàng, quản lý kho và nhân sự tại đây.', N'System', NULL, NULL, NULL, CAST(N'2026-11-26T22:14:32.867' AS DateTime))
 SET IDENTITY_INSERT [dbo].[Notifications] OFF
 
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'PS3777f619', N'PRD06     ', N'S', CAST(23.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'PS6ff90071', N'PRD01     ', N'S', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L01    ', N'PRD01     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L02    ', N'PRD02     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L03    ', N'PRD03     ', N'Size L', CAST(5000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L04    ', N'PRD04     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L05    ', N'PRD05     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L06    ', N'PRD06     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L07    ', N'PRD07     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L08    ', N'PRD08     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L09    ', N'PRD09     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L10    ', N'PRD10     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L11    ', N'PRD11     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L12    ', N'PRD12     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L13    ', N'PRD13     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L14    ', N'PRD14     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L15    ', N'PRD15     ', N'Size L', CAST(6000.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M01    ', N'PRD01     ', N'Size M', CAST(18.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M02    ', N'PRD02     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M03    ', N'PRD03     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M04    ', N'PRD04     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M05    ', N'PRD05     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M06    ', N'PRD06     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M07    ', N'PRD07     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M08    ', N'PRD08     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M09    ', N'PRD09     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M10    ', N'PRD10     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M11    ', N'PRD11     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M12    ', N'PRD12     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M13    ', N'PRD13     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M14    ', N'PRD14     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
-INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M15    ', N'PRD15     ', N'Size M', CAST(0.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'PS3777f619', N'PRD06     ', N'S', CAST(40023.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'PS6ff90071', N'PRD01     ', N'S', CAST(41000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L01    ', N'PRD01     ', N'Size L', CAST(41000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L02    ', N'PRD02     ', N'Size L', CAST(44000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L03    ', N'PRD03     ', N'Size L', CAST(37000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L04    ', N'PRD04     ', N'Size L', CAST(44000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L05    ', N'PRD05     ', N'Size L', CAST(44000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L06    ', N'PRD06     ', N'Size L', CAST(46000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L07    ', N'PRD07     ', N'Size L', CAST(51000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L08    ', N'PRD08     ', N'Size L', CAST(46000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L09    ', N'PRD09     ', N'Size L', CAST(54000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L10    ', N'PRD10     ', N'Size L', CAST(51000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L11    ', N'PRD11     ', N'Size L', CAST(51000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L12    ', N'PRD12     ', N'Size L', CAST(54000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L13    ', N'PRD13     ', N'Size L', CAST(51000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L14    ', N'PRD14     ', N'Size L', CAST(51000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_L15    ', N'PRD15     ', N'Size L', CAST(48000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M01    ', N'PRD01     ', N'Size M', CAST(35018.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M02    ', N'PRD02     ', N'Size M', CAST(38000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M03    ', N'PRD03     ', N'Size M', CAST(32000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M04    ', N'PRD04     ', N'Size M', CAST(38000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M05    ', N'PRD05     ', N'Size M', CAST(38000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M06    ', N'PRD06     ', N'Size M', CAST(40000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M07    ', N'PRD07     ', N'Size M', CAST(45000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M08    ', N'PRD08     ', N'Size M', CAST(40000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M09    ', N'PRD09     ', N'Size M', CAST(48000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M10    ', N'PRD10     ', N'Size M', CAST(45000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M11    ', N'PRD11     ', N'Size M', CAST(45000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M12    ', N'PRD12     ', N'Size M', CAST(48000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M13    ', N'PRD13     ', N'Size M', CAST(45000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M14    ', N'PRD14     ', N'Size M', CAST(45000.00 AS Decimal(12, 2)), N'Active')
+INSERT [dbo].[ProductSizes] ([size_id], [product_id], [size_name], [price_add], [status]) VALUES (N'SZ_M15    ', N'PRD15     ', N'Size M', CAST(42000.00 AS Decimal(12, 2)), N'Active')
 
 INSERT [dbo].[ProductToppings] ([id], [product_id], [topping_id], [is_allowed]) VALUES (N'PT16      ', N'PRD04     ', N'TOP01     ', 1)
 INSERT [dbo].[ProductToppings] ([id], [product_id], [topping_id], [is_allowed]) VALUES (N'PT17      ', N'PRD04     ', N'TOP02     ', 1)
@@ -1074,12 +1074,12 @@ INSERT [dbo].[OrderDetailToppings] ([id], [order_detail_id], [topping_id], [pric
         ');
     END;
 
-    COMMIT TRANSACTION;
+COMMIT TRANSACTION;
 END TRY
 BEGIN CATCH
     IF XACT_STATE() <> 0
         ROLLBACK TRANSACTION;
-    THROW;
+    ;THROW;
 END CATCH;
 GO
 
@@ -1381,6 +1381,290 @@ IF OBJECT_ID(N'dbo.UQ_PurchaseOrderDetails_PoIng', N'UQ') IS NOT NULL
 IF NOT EXISTS (SELECT 1 FROM sys.indexes
     WHERE object_id = OBJECT_ID(N'dbo.PurchaseOrderDetails') AND name = N'IX_PurchaseOrderDetails_PurchaseOrder')
     CREATE INDEX IX_PurchaseOrderDetails_PurchaseOrder ON dbo.PurchaseOrderDetails(po_id);
+
+COMMIT TRANSACTION;
+GO
+
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.ProductReviews', N'updated_at') IS NULL
+    ALTER TABLE dbo.ProductReviews ADD updated_at datetime NULL;
+
+IF COL_LENGTH(N'dbo.ProductReviews', N'admin_reply') IS NULL
+    ALTER TABLE dbo.ProductReviews ADD admin_reply nvarchar(500) COLLATE SQL_Latin1_General_CP1_CI_AS NULL;
+
+IF COL_LENGTH(N'dbo.ProductReviews', N'admin_reply_at') IS NULL
+    ALTER TABLE dbo.ProductReviews ADD admin_reply_at datetime NULL;
+
+IF COL_LENGTH(N'dbo.ProductReviews', N'admin_reply_by') IS NULL
+    ALTER TABLE dbo.ProductReviews ADD admin_reply_by nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NULL;
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_ProductReviews_AdminReplyBy')
+    ALTER TABLE dbo.ProductReviews
+        ADD CONSTRAINT FK_ProductReviews_AdminReplyBy
+        FOREIGN KEY (admin_reply_by) REFERENCES dbo.Users (user_id);
+
+IF OBJECT_ID(N'dbo.ProductReviewEditHistory', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.ProductReviewEditHistory (
+        edit_id int IDENTITY(1, 1) NOT NULL CONSTRAINT PK_ProductReviewEditHistory PRIMARY KEY,
+        review_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        customer_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+        previous_rating int NOT NULL,
+        previous_comment nvarchar(1000) COLLATE SQL_Latin1_General_CP1_CI_AS NULL,
+        edited_at datetime NOT NULL CONSTRAINT DF_ProductReviewEditHistory_EditedAt DEFAULT (GETDATE()),
+        CONSTRAINT FK_ProductReviewEditHistory_ProductReviews
+            FOREIGN KEY (review_id) REFERENCES dbo.ProductReviews (review_id),
+        CONSTRAINT FK_ProductReviewEditHistory_Customers
+            FOREIGN KEY (customer_id) REFERENCES dbo.Customers (customer_id),
+        CONSTRAINT CK_ProductReviewEditHistory_Rating CHECK (previous_rating BETWEEN 1 AND 5)
+    );
+END;
+
+COMMIT TRANSACTION;
+GO
+
+
+SET NOCOUNT ON;
+SET XACT_ABORT ON;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET QUOTED_IDENTIFIER ON;
+SET NUMERIC_ROUNDABORT OFF;
+
+IF OBJECT_ID(N'dbo.ProductReviewEditHistory', N'U') IS NULL
+    OR COL_LENGTH(N'dbo.ProductReviews', N'updated_at') IS NULL
+    OR COL_LENGTH(N'dbo.ProductReviews', N'admin_reply') IS NULL
+    OR COL_LENGTH(N'dbo.ProductReviews', N'admin_reply_at') IS NULL
+    OR COL_LENGTH(N'dbo.ProductReviews', N'admin_reply_by') IS NULL
+    THROW 51000, N'Hãy chạy 20261203_ProductReviewEnhancements.sql trước.', 1;
+
+DECLARE @userId nchar(10) = N'UTESTRV001';
+DECLARE @customerId nchar(10) = N'CTESTRV001';
+DECLARE @completedOrder nchar(10) = N'OTESTRV001';
+DECLARE @cancelledOrder nchar(10) = N'OTESTRV002';
+DECLARE @username varchar(50) = 'review_test';
+DECLARE @email varchar(100) = 'review_test@example.test';
+
+BEGIN TRY
+    BEGIN TRANSACTION;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM dbo.Users WITH (UPDLOCK, HOLDLOCK)
+        WHERE user_id = @userId AND username = @username AND email = @email
+    )
+    BEGIN
+        DECLARE @roleId nchar(10) = (
+            SELECT TOP (1) role_id FROM dbo.Roles WHERE role_name = 'Customer' ORDER BY role_id
+        );
+        IF @roleId IS NULL
+            THROW 51001, N'Database thiếu vai trò Customer.', 1;
+
+        DECLARE @items TABLE (
+            product_id nchar(10) PRIMARY KEY,
+            size_id nchar(10) NOT NULL,
+            price decimal(12, 2) NOT NULL
+        );
+
+        INSERT @items (product_id, size_id, price)
+        SELECT p.product_id, s.size_id, s.price_add
+        FROM dbo.Products AS p
+        CROSS APPLY (
+            SELECT TOP (1) size_id, price_add
+            FROM dbo.ProductSizes
+            WHERE product_id = p.product_id AND status = 'Active'
+            ORDER BY price_add, size_id
+        ) AS s
+        WHERE p.status = 'Available' AND p.product_id IN (N'PRD01', N'PRD02', N'PRD03');
+
+        IF (SELECT COUNT(*) FROM @items) <> 3
+            THROW 51002, N'Cần PRD01, PRD02 và PRD03 đang bán và có size hoạt động.', 1;
+
+        DECLARE @completedTotal decimal(12, 2) = (SELECT SUM(price) FROM @items WHERE product_id <> N'PRD03');
+        DECLARE @cancelledTotal decimal(12, 2) = (SELECT price FROM @items WHERE product_id = N'PRD03');
+
+        INSERT dbo.Users (user_id, role_id, username, password, full_name, email, status)
+        VALUES (@userId, @roleId, @username,
+            'pbkdf2-sha256$xVH5c7WfrilpQFmIVJxeWw==$O2F+5ZngvVzqhSzufWOt1RR/GksVqDZvG49Ot0XjLsI=',
+            N'Khách kiểm thử đánh giá', @email, 'Active');
+
+        INSERT dbo.Customers (customer_id, user_id, full_name, email, loyalty_point)
+        VALUES (@customerId, @userId, N'Khách kiểm thử đánh giá', @email, 0);
+
+        INSERT dbo.Orders (order_id, customer_id, user_id, source, delivery_type, discount_amount, total_amount, status, note)
+        VALUES
+            (@completedOrder, @customerId, @userId, 'Online', 'Pickup', 0, @completedTotal, 'Completed', N'Đơn mẫu kiểm thử đánh giá'),
+            (@cancelledOrder, @customerId, @userId, 'Online', 'Pickup', 0, @cancelledTotal, 'Cancelled', N'Đơn mẫu kiểm thử đánh giá');
+
+        INSERT dbo.OrderDetails (order_detail_id, order_id, product_id, size_id, quantity, unit_price_snapshot, total_price_snapshot)
+        SELECT N'DTESTRV' + RIGHT(RTRIM(product_id), 2),
+            CASE WHEN product_id = N'PRD03' THEN @cancelledOrder ELSE @completedOrder END,
+            product_id, size_id, 1, price, price
+        FROM @items;
+
+        INSERT dbo.Payments (payment_id, order_id, payment_method, amount, payment_status, paid_at)
+        VALUES (N'PTESTRV001', @completedOrder, 'Cash', @completedTotal, 'Paid', GETDATE());
+
+        INSERT dbo.ProductReviews (review_id, customer_id, product_id, rating, comment)
+        VALUES (N'RTESTRV001', @customerId, N'PRD02', 4, N'Mùi trà thơm, vị ngọt vừa.');
+    END;
+
+    COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+    IF XACT_STATE() <> 0
+        ROLLBACK TRANSACTION;
+    THROW;
+END CATCH;
+
+SELECT RTRIM(d.product_id) AS [Mã món], p.name AS [Tên món], o.status AS [Trạng thái đơn],
+    r.rating AS [Số sao hiện tại],
+    CASE
+        WHEN o.status <> 'Completed' THEN N'Chỉ xem đánh giá'
+        WHEN r.review_id IS NULL THEN N'Gửi đánh giá mới'
+        ELSE N'Sửa đánh giá đã gửi'
+    END AS [Thao tác trên web]
+FROM dbo.Orders AS o
+JOIN dbo.OrderDetails AS d ON d.order_id = o.order_id
+JOIN dbo.Products AS p ON p.product_id = d.product_id
+LEFT JOIN dbo.ProductReviews AS r ON r.product_id = d.product_id AND r.customer_id = @customerId
+WHERE o.customer_id = @customerId AND o.order_id IN (@completedOrder, @cancelledOrder)
+ORDER BY d.product_id;
+
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.WarehouseTransfers', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.WarehouseTransfers (
+        transfer_id uniqueidentifier NOT NULL CONSTRAINT PK_WarehouseTransfers PRIMARY KEY,
+        transfer_number int IDENTITY(1,1) NOT NULL CONSTRAINT UQ_WarehouseTransfers_Number UNIQUE,
+        source_warehouse_id int NOT NULL REFERENCES dbo.Warehouses(id),
+        destination_warehouse_id int NOT NULL REFERENCES dbo.Warehouses(id),
+        created_by nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL REFERENCES dbo.Users(user_id),
+        created_at datetime NOT NULL,
+        note nvarchar(250) NULL,
+        CONSTRAINT CK_WarehouseTransfers_DifferentWarehouses CHECK (source_warehouse_id <> destination_warehouse_id)
+    );
+END;
+
+IF OBJECT_ID(N'dbo.WarehouseTransferLines', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.WarehouseTransferLines (
+        transfer_id uniqueidentifier NOT NULL REFERENCES dbo.WarehouseTransfers(transfer_id),
+        source_lot_id int NOT NULL REFERENCES dbo.WarehouseIngredientLots(lot_id),
+        destination_lot_id int NOT NULL REFERENCES dbo.WarehouseIngredientLots(lot_id),
+        quantity decimal(12,3) NOT NULL,
+        CONSTRAINT PK_WarehouseTransferLines PRIMARY KEY (transfer_id, source_lot_id),
+        CONSTRAINT UQ_WarehouseTransferLines_DestinationLot UNIQUE (destination_lot_id),
+        CONSTRAINT CK_WarehouseTransferLines_Quantity CHECK (quantity > 0)
+    );
+END;
+
+COMMIT TRANSACTION;
+GO
+
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF OBJECT_ID(N'dbo.WarehouseTransfers', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.WarehouseTransfers (
+        transfer_id uniqueidentifier NOT NULL CONSTRAINT PK_WarehouseTransfers PRIMARY KEY,
+        transfer_number int IDENTITY(1,1) NOT NULL CONSTRAINT UQ_WarehouseTransfers_Number UNIQUE,
+        source_warehouse_id int NOT NULL REFERENCES dbo.Warehouses(id),
+        destination_warehouse_id int NOT NULL REFERENCES dbo.Warehouses(id),
+        created_by nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL REFERENCES dbo.Users(user_id),
+        created_at datetime NOT NULL,
+        note nvarchar(250) NULL,
+        CONSTRAINT CK_WarehouseTransfers_DifferentWarehouses CHECK (source_warehouse_id <> destination_warehouse_id)
+    );
+END;
+
+IF OBJECT_ID(N'dbo.WarehouseTransferLines', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.WarehouseTransferLines (
+        transfer_id uniqueidentifier NOT NULL REFERENCES dbo.WarehouseTransfers(transfer_id),
+        source_lot_id int NOT NULL REFERENCES dbo.WarehouseIngredientLots(lot_id),
+        destination_lot_id int NOT NULL REFERENCES dbo.WarehouseIngredientLots(lot_id),
+        quantity decimal(12,3) NOT NULL,
+        CONSTRAINT PK_WarehouseTransferLines PRIMARY KEY (transfer_id, source_lot_id),
+        CONSTRAINT UQ_WarehouseTransferLines_DestinationLot UNIQUE (destination_lot_id),
+        CONSTRAINT CK_WarehouseTransferLines_Quantity CHECK (quantity > 0)
+    );
+END;
+
+COMMIT TRANSACTION;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Vouchers', N'minimum_rank') IS NULL
+    ALTER TABLE dbo.Vouchers ADD minimum_rank varchar(8) NOT NULL
+        CONSTRAINT DF_Vouchers_MinimumRank DEFAULT ('Standard');
+
+IF OBJECT_ID(N'dbo.CK_Vouchers_MinimumRank', N'C') IS NULL
+    EXEC(N'ALTER TABLE dbo.Vouchers WITH CHECK ADD CONSTRAINT CK_Vouchers_MinimumRank
+        CHECK (minimum_rank IN (''Standard'', ''Gold'', ''VIP''));');
+
+COMMIT TRANSACTION;
+GO
+
+IF COL_LENGTH(N'dbo.Vouchers', N'is_birthday') IS NULL
+    ALTER TABLE dbo.Vouchers ADD is_birthday bit NOT NULL
+        CONSTRAINT DF_Vouchers_IsBirthday DEFAULT (0) WITH VALUES;
+GO
+
+IF OBJECT_ID(N'dbo.CustomerCartDrafts', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.CustomerCartDrafts
+    (
+        user_id nchar(10) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL PRIMARY KEY,
+        payload nvarchar(max) NOT NULL,
+        updated_at datetime2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_CustomerCartDrafts_Users FOREIGN KEY (user_id) REFERENCES dbo.Users(user_id)
+    );
+END;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Recipe', N'issue_warehouse_id') IS NULL
+    EXEC(N'ALTER TABLE dbo.Recipe ADD issue_warehouse_id int NULL');
+
+IF OBJECT_ID(N'dbo.FK_Recipe_IssueWarehouse', N'F') IS NULL
+    EXEC(N'ALTER TABLE dbo.Recipe ADD CONSTRAINT FK_Recipe_IssueWarehouse
+        FOREIGN KEY (issue_warehouse_id) REFERENCES dbo.Warehouses(id)');
+
+COMMIT TRANSACTION;
+GO
+
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH(N'dbo.Toppings', N'issue_warehouse_id') IS NULL
+    EXEC(N'ALTER TABLE dbo.Toppings ADD issue_warehouse_id int NULL');
+
+IF COL_LENGTH(N'dbo.OrderDetailToppings', N'issue_warehouse_id') IS NULL
+    EXEC(N'ALTER TABLE dbo.OrderDetailToppings ADD issue_warehouse_id int NULL');
+
+IF OBJECT_ID(N'dbo.FK_Toppings_IssueWarehouse', N'F') IS NULL
+    EXEC(N'ALTER TABLE dbo.Toppings ADD CONSTRAINT FK_Toppings_IssueWarehouse
+        FOREIGN KEY (issue_warehouse_id) REFERENCES dbo.Warehouses(id)');
+
+IF OBJECT_ID(N'dbo.FK_OrderDetailToppings_IssueWarehouse', N'F') IS NULL
+    EXEC(N'ALTER TABLE dbo.OrderDetailToppings ADD CONSTRAINT FK_OrderDetailToppings_IssueWarehouse
+        FOREIGN KEY (issue_warehouse_id) REFERENCES dbo.Warehouses(id)');
 
 COMMIT TRANSACTION;
 GO

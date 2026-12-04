@@ -17,14 +17,14 @@ namespace DoAnLapTrinhWeb.Controllers
         public ActionResult Index()
         {
             // Lấy giỏ hàng từ Session đẩy ra View
-            var cart = cartService.GetCart();
-            ViewBag.TotalAmount = cartService.GetTotalAmount();
+            var cart = cartService.GetCartWithCurrentSizePrices(db);
+            ViewBag.TotalAmount = cart.Sum(item => item.TotalPrice);
             var productIds = cart.Select(item => item.ProductId.Trim()).Distinct().ToArray();
             var options = db.ProductToppings.Include(t => t.Topping).Where(t =>
                 productIds.Contains(t.product_id) && t.is_allowed && t.Topping.status == "Active").ToList();
             ViewBag.ToppingOptions = options.ToLookup(option => option.product_id.Trim(), option => option.Topping, StringComparer.OrdinalIgnoreCase);
             ViewBag.AvailableToppings = options.Count == 0 ? new HashSet<string>() : OrderRules.AvailableToppingIds(db,
-                options.Select(option => option.Topping).Distinct().ToList(), WarehouseStockService.GetSellableIssueStock(db));
+                options.Select(option => option.Topping).Distinct().ToList());
             return View(cart);
         }
 

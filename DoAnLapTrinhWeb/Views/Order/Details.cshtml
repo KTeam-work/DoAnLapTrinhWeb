@@ -63,8 +63,7 @@
                                 </div>
 
                                 <div class="text-muted small mt-1 border-start border-2 ps-2 ms-1" style="border-color: var(--lumitea-primary) !important;">
-                                    <div>Ly cơ bản: @item.UnitPrice.ToString("N0") đ</div>
-                                    <div>Size @item.SizeName</div>
+                                    <div>@item.SizeName: @item.UnitPrice.ToString("N0") đ</div>
                                     @if (item.ToppingNames != null && item.ToppingNames.Any())
                                     {
                                         foreach (var t in item.ToppingNames)
@@ -139,17 +138,38 @@
                         <div>
                             <div class="text-muted small mb-1">Phương thức thanh toán</div>
                             <div class="d-flex align-items-center gap-2">
-                                <i class="fa-solid @(Model.PaymentMethod == "Cash" ? "fa-money-bill-wave" : "fa-building-columns") text-primary"></i>
+                                <i class="fa-solid @(Model.PaymentMethod == "Tiền mặt" ? "fa-money-bill-wave" : "fa-building-columns") text-primary"></i>
                                 <span class="fw-semibold text-dark">@Model.PaymentMethod</span>
                                 @if (Model.PaymentStatus == "Paid")
                                 {
                                     <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill ms-auto">Đã thanh toán</span>
+                                }
+                                else if (Model.PaymentStatus == "Refunded")
+                                {
+                                    <span class="badge bg-light text-dark border rounded-pill ms-auto">Đã hoàn tiền</span>
+                                }
+                                else if (Model.CanRecheckVnPay)
+                                {
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border rounded-pill ms-auto">Chờ xác nhận</span>
                                 }
                                 else
                                 {
                                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill ms-auto">Chưa thanh toán</span>
                                 }
                             </div>
+                            @if (Model.PaymentStatus == "Paid" && Model.PaidAt.HasValue)
+                            {
+                                <div class="text-muted small mt-2">Xác nhận lúc @Model.PaidAt.Value.ToString("HH:mm dd/MM/yyyy")</div>
+                            }
+                            @if (Model.CanRecheckVnPay)
+                            {
+                                <form method="post" action="@Url.Action("RecheckVNPay", "Payment")" id="invoiceVnPayRecheck" class="mt-2">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="orderId" value="@Model.OrderId.Trim()" />
+                                    <input type="hidden" name="returnToDetails" value="true" />
+                                    <button class="btn btn-sm btn-outline-secondary" type="submit">Kiểm tra thanh toán VNPay</button>
+                                </form>
+                            }
                         </div>
                     </div>
                 </div>
@@ -179,5 +199,30 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    @if (Model.CanRecheckVnPay)
+    {
+        <script>
+            (async function () {
+                const form = document.getElementById('invoiceVnPayRecheck');
+                const body = new URLSearchParams(new FormData(form));
+                body.set('statusOnly', 'true');
+                for (let attempt = 0; attempt < 12; attempt++) {
+                    await new Promise(resolve => setTimeout(resolve, 5000));
+                    try {
+                        const response = await fetch(form.action, {
+                            method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: body
+                        });
+                        if (!response.ok) return;
+                        if ((await response.json()).finalized) {
+                            location.reload();
+                            return;
+                        }
+                    } catch {
+                        return;
+                    }
+                }
+            })();
+        </script>
+    }
 </body>
 </html>

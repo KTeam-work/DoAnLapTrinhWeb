@@ -1,0 +1,241 @@
+@model IList<DoAnLapTrinhWeb.Models.WarehouseTransfer>
+@using DoAnLapTrinhWeb.Models
+@{
+    ViewBag.Title = "Chuyển kho";
+    Layout = (Session["UserRole"] as string)?.Trim() == "R02"
+        ? "~/Views/Shared/_StaffLayout.cshtml" : "~/Views/Shared/_AdminLayout.cshtml";
+    var receipt = ViewBag.Receipt as WarehouseTransfer;
+}
+
+<div class="container-fluid px-4 py-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <h1 class="h4 fw-bold mb-0">Chuyển kho</h1>
+        <a href="@Url.Action("TonTheoLo")" class="btn btn-outline-secondary">Xem tồn theo lô</a>
+    </div>
+
+    @if (ViewBag.TransferReady != true)
+    {
+        <div class="alert alert-warning" role="alert">Cần chạy cập nhật database 20261204_WarehouseTransfers.sql để lập phiếu chuyển kho.</div>
+    }
+    else
+    {
+        if (receipt != null)
+        {
+            <section class="card shadow-sm border-0 mb-4" aria-labelledby="receiptTitle">
+                <div class="card-body">
+                    <h2 id="receiptTitle" class="h5 mb-2">Phiếu @("CK" + receipt.Number.ToString("D6"))</h2>
+                    <div class="mb-1 fw-semibold">@receipt.Source <span aria-label="sang">→</span> @receipt.Destination</div>
+                    <p class="text-muted small mb-2">@receipt.CreatedAt.ToString("dd/MM/yyyy HH:mm") · @receipt.CreatedBy</p>
+                    @if (!string.IsNullOrWhiteSpace(receipt.Note))
+                    {
+                        <p>@receipt.Note</p>
+                    }
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th scope="col">Nguyên liệu</th><th scope="col">Mã lô</th><th scope="col">Hạn dùng</th><th scope="col" class="text-end">Đã chuyển</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var lot in receipt.Lots)
+                                {
+                                    <tr>
+                                        <td>@lot.Ingredient</td>
+                                        <td>@lot.Batch</td>
+                                        <td>@lot.Expiry.ToString("dd/MM/yyyy")</td>
+                                        <td class="text-end">@lot.Quantity.ToString("0.###") @lot.Unit</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        }
+
+        <section class="card shadow-sm border-0 mb-4" aria-labelledby="transferTitle">
+            <div class="card-body">
+                <h2 id="transferTitle" class="h5 mb-3">Lập phiếu chuyển kho</h2>
+                <form id="warehouseTransferForm" method="post" action="@Url.Action("LuuPhieuChuyenKho")"
+                      data-lots-url="@Url.Action("LoChuyenKho")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="transferId" value="@ViewBag.TransferId" />
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="sourceWarehouseId">Kho nguồn</label>
+                            @Html.DropDownList("sourceWarehouseId", (SelectList)ViewBag.SourceWarehouses, "Chọn kho nguồn",
+                                new { @class = "form-select", required = "required" })
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="destinationWarehouseId">Kho đích</label>
+                            @Html.DropDownList("destinationWarehouseId", (SelectList)ViewBag.DestinationWarehouses, "Chọn kho đích",
+                                new { @class = "form-select", required = "required" })
+                        </div>
+                        <div class="col-12">
+                            <div id="transferLots" class="d-grid gap-2"></div>
+                            <p id="transferLotStatus" class="form-text" role="status">Chọn kho nguồn để xem các lô còn hạn có thể chuyển.</p>
+                            <button type="button" id="addTransferLot" class="btn btn-sm btn-outline-secondary" disabled>Thêm lô</button>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="transferNote">Ghi chú</label>
+                            <textarea id="transferNote" name="note" class="form-control" rows="2" maxlength="250"></textarea>
+                        </div>
+                    </div>
+                    <div id="transferError" class="alert alert-danger mt-3 mb-0" role="alert" hidden></div>
+                    <button type="submit" id="confirmTransfer" class="btn btn-primary mt-3" disabled>Xác nhận chuyển kho</button>
+                </form>
+            </div>
+        </section>
+
+        <section class="card shadow-sm border-0" aria-labelledby="transferHistory">
+            <div class="card-body">
+                <h2 id="transferHistory" class="h5 mb-3">Phiếu chuyển gần đây</h2>
+                @if (Model.Count == 0)
+                {
+                    <p class="text-muted mb-0">Chưa có phiếu chuyển kho.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th scope="col">Mã phiếu</th><th scope="col">Kho nguồn</th><th scope="col">Kho đích</th><th scope="col">Thời gian</th></tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var transfer in Model)
+                                {
+                                    <tr>
+                                        <td><a href="@Url.Action("ChuyenKho", new { id = transfer.Id })">@("CK" + transfer.Number.ToString("D6"))</a></td>
+                                        <td>@transfer.Source</td>
+                                        <td>@transfer.Destination</td>
+                                        <td>@transfer.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+<template id="transferLotRow">
+    <div class="row g-2 align-items-end">
+        <label class="col-md-7">
+            <span class="form-label d-block mb-1">Nguyên liệu và lô</span>
+            <select class="form-select" data-lot required></select>
+        </label>
+        <label class="col-md-3">
+            <span class="form-label d-block mb-1">Số lượng chuyển</span>
+            <input class="form-control" type="text" inputmode="decimal" maxlength="13" data-quantity required />
+        </label>
+        <div class="col-md-2">
+            <button type="button" class="btn btn-outline-secondary w-100" data-remove>Xóa dòng</button>
+        </div>
+    </div>
+</template>
+
+<script>
+    (() => {
+        const form = document.getElementById('warehouseTransferForm');
+        if (!form) return;
+        const source = form.elements.sourceWarehouseId;
+        const destination = form.elements.destinationWarehouseId;
+        const rows = document.getElementById('transferLots');
+        const status = document.getElementById('transferLotStatus');
+        const error = document.getElementById('transferError');
+        const add = document.getElementById('addTransferLot');
+        const submit = document.getElementById('confirmTransfer');
+        const template = document.getElementById('transferLotRow');
+        const formatQuantity = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
+        let lots = [];
+        let loadVersion = 0;
+
+        function refreshButtons() {
+            add.disabled = lots.length === 0 || rows.children.length >= Math.min(lots.length, 30);
+            submit.disabled = rows.children.length === 0;
+        }
+
+        function addRow() {
+            const row = template.content.firstElementChild.cloneNode(true);
+            const select = row.querySelector('[data-lot]');
+            select.append(new Option('Chọn nguyên liệu và mã lô', ''));
+            lots.forEach(lot => select.append(new Option(
+                `${lot.Ingredient} · ${lot.Batch} · HSD ${lot.Expiry} · còn chuyển ${formatQuantity.format(lot.Quantity)} ${lot.Unit}`,
+                lot.Id)));
+            row.querySelector('[data-remove]').addEventListener('click', () => {
+                row.remove();
+                refreshButtons();
+            });
+            rows.append(row);
+            refreshButtons();
+        }
+
+        async function loadLots() {
+            const version = ++loadVersion;
+            const warehouse = source.value;
+            error.hidden = true;
+            rows.replaceChildren();
+            lots = [];
+            refreshButtons();
+            if (destination.value === warehouse) destination.value = '';
+            Array.from(destination.options).forEach(option => {
+                option.disabled = option.value !== '' && option.value === warehouse;
+            });
+            if (!warehouse) {
+                status.textContent = 'Chọn kho nguồn để xem các lô còn hạn có thể chuyển.';
+                return;
+            }
+            status.textContent = 'Đang tải lô hàng…';
+            try {
+                const url = new URL(form.dataset.lotsUrl, window.location.href);
+                url.searchParams.set('sourceWarehouseId', warehouse);
+                const response = await fetch(url, { cache: 'no-store' });
+                if (!response.ok) throw new Error();
+                const data = await response.json();
+                if (version !== loadVersion) return;
+                lots = data;
+                status.textContent = lots.length
+                    ? 'Số lượng có thể chuyển đã trừ phần giữ cho đơn hàng.'
+                    : 'Kho này chưa có lô còn hạn và còn số lượng có thể chuyển.';
+                if (lots.length) addRow();
+            } catch {
+                if (version === loadVersion) status.textContent = 'Không tải được lô hàng. Vui lòng chọn lại kho.';
+            }
+        }
+
+        source.addEventListener('change', loadLots);
+        add.addEventListener('click', addRow);
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+            error.hidden = true;
+            const data = new URLSearchParams(new FormData(form));
+            Array.from(rows.children).forEach((row, index) => {
+                data.set(`lines[${index}].LotId`, row.querySelector('[data-lot]').value);
+                data.set(`lines[${index}].Quantity`, row.querySelector('[data-quantity]').value);
+            });
+            Array.from(form.elements).forEach(field => field.disabled = true);
+            try {
+                const response = await fetch(form.action, { method: 'POST', body: data });
+                const result = await response.json();
+                if (!response.ok || !result.success) {
+                    error.textContent = result.message || 'Không thể lưu phiếu chuyển kho.';
+                    error.hidden = false;
+                } else {
+                    window.location.assign(result.url);
+                    return;
+                }
+            } catch {
+                error.textContent = 'Không xác nhận được kết quả. Bạn có thể gửi lại cùng phiếu này.';
+                error.hidden = false;
+            }
+            Array.from(form.elements).forEach(field => field.disabled = false);
+            destination.querySelectorAll('option').forEach(option => {
+                option.disabled = option.value !== '' && option.value === source.value;
+            });
+            refreshButtons();
+        });
+        loadLots();
+    })();
+</script>

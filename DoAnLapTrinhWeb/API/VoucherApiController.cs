@@ -22,17 +22,20 @@ namespace DoAnLapTrinhWeb.API
         {
             try
             {
-                var vouchers = db.Vouchers
-                    .Where(v => v.status == "Active" && v.start_date <= DateTime.Now && v.end_date >= DateTime.Now)
+                var rank = RequestAccess.IsCustomer(Session)
+                    ? MembershipRules.GetAccountRank(db, RequestAccess.UserId(Session)) : "Standard";
+                var vouchers = OrderRules.ActiveManualVouchers(db, DateTime.Now)
                     .Select(v => new {
                         VoucherId = v.voucher_id,
                         Code = v.code,
                         Type = v.type,
                         Value = v.value,
                         MinOrderAmount = v.min_order_amount,
+                        MinimumRank = v.minimum_rank,
                         StartDate = v.start_date,
                         EndDate = v.end_date
-                    }).ToList();
+                    }).ToList()
+                    .Where(v => MembershipRules.MeetsMinimumRank(rank, v.MinimumRank)).ToList();
 
                 // Trả về đúng chuẩn { success, message, data }
                 return Json(new
@@ -56,10 +59,12 @@ namespace DoAnLapTrinhWeb.API
         [Route("check")]
         public JsonResult CheckVoucher(string code, decimal amount)
         {
-            var voucher = string.IsNullOrWhiteSpace(code) ? null : db.Vouchers.FirstOrDefault(v => v.code == code.Trim());
+            var voucher = string.IsNullOrWhiteSpace(code) ? null :
+                db.Vouchers.FirstOrDefault(v => !v.is_birthday && v.code == code.Trim());
             try
             {
-                var discount = OrderRules.VoucherDiscount(voucher, amount, DateTime.Now);
+                var rank = MembershipRules.GetAccountRank(db, RequestAccess.UserId(Session));
+                var discount = OrderRules.VoucherDiscount(voucher, amount, DateTime.Now, rank);
                 return Json(new
                 {
                     success = true, message = "Áp dụng mã thành công!",

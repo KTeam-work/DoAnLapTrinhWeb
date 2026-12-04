@@ -6,6 +6,8 @@ using System.Data.Entity;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Web.Hosting;
+using System.Threading.Tasks;
 using System.Web.Mvc;
 
 namespace DoAnLapTrinhWeb.Controllers
@@ -93,7 +95,7 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 orderId = order.order_id.Trim();
                 reference = orderId + Guid.NewGuid().ToString("N").Substring(0, 12).ToUpperInvariant();
-                payment.transaction_code = VnPayRequestPrefix + reference;
+                payment.transaction_code = VnPayRequestPrefix + reference + "|" + VnPayQueryService.VietnamTimestamp(issuedAtUtc);
                 payment.payment_status = "Pending";
                 db.SaveChanges();
                 transaction.Commit();
@@ -104,9 +106,8 @@ namespace DoAnLapTrinhWeb.Controllers
             vnpay.AddRequestData("vnp_Command", "pay");
             vnpay.AddRequestData("vnp_TmnCode", merchant);
             vnpay.AddRequestData("vnp_Amount", ((long)(payment.amount * 100m)).ToString(CultureInfo.InvariantCulture));
-            var vietnamTime = issuedAtUtc.AddHours(7);
-            vnpay.AddRequestData("vnp_CreateDate", vietnamTime.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
-            vnpay.AddRequestData("vnp_ExpireDate", vietnamTime.AddMinutes(OrderRules.VnPayHoldMinutes).ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
+            vnpay.AddRequestData("vnp_CreateDate", VnPayQueryService.VietnamTimestamp(issuedAtUtc));
+            vnpay.AddRequestData("vnp_ExpireDate", VnPayQueryService.VietnamTimestamp(issuedAtUtc.AddMinutes(OrderRules.VnPayHoldMinutes)));
             vnpay.AddRequestData("vnp_CurrCode", "VND");
             var ip = Request.UserHostAddress;
             vnpay.AddRequestData("vnp_IpAddr", string.IsNullOrEmpty(ip) || ip == "::1" ? "127.0.0.1" : ip);
@@ -131,26 +132,152 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             var payload = ReadSignedCallback();
             if (payload == null) return new HttpStatusCodeResult(400);
+            if (payload.Succeeded)
+            {
+                SettleVnPay(payload);
+                QueueVnPayRecheck(payload.OrderId, payload.Reference, payload.Amount, payload.TransactionId);
+            }
             if (!RequestAccess.IsActive(Session))
             {
-                var returnUrl = payload.Cancelled ? Url.Action("Checkout", "Order") : Url.Action("Result", new { orderId = payload.OrderId });
-                return RedirectToAction("Login", "Account", new { returnUrl });
+                return RedirectToAction("Login", "Account", new { returnUrl = Request.RawUrl });
             }
+            if (!RequestAccess.IsCustomer(Session)) return new HttpStatusCodeResult(403);
             var payment = FindOwnedPayment(payload.OrderId);
             if (payment == null || payment.payment_method != "VNPay" || payment.amount != payload.Amount)
                 return HttpNotFound();
-            if (payload.Cancelled && payment.payment_status != "Paid" && payment.payment_status != "Refunded")
+            if (payload.Succeeded && IsCurrentVnPayAttempt(payment, payload.Reference))
             {
-                RestoreCheckoutIfEmpty(payment.order_id);
-                return RedirectToAction("Checkout", "Order");
+                Session[VnPaySuccessKey(payment.order_id)] = payload.Reference;
+                Session[VnPayTransactionKey(payment.order_id)] = payload.TransactionId;
             }
-            return RenderResult(payment, payload.Succeeded ? "Pending" : "Failed");
+            if (payload.Cancelled && IsCurrentVnPayAttempt(payment, payload.Reference) &&
+                !Equals(Session[VnPaySuccessKey(payment.order_id)], payload.Reference) &&
+                payment.payment_status != "Paid" && payment.payment_status != "Refunded")
+            {
+                // A signed cancellation applies only to this payment attempt. The settlement lock also protects a concurrent IPN.
+                SettleVnPay(payload);
+                db.Entry(payment).Reload();
+                db.Entry(payment.Order).Reload();
+                if (payment.Order.status == "Cancelled" && payment.payment_status != "Paid" && payment.payment_status != "Refunded")
+                {
+                    RestoreCheckoutIfEmpty(payment.order_id);
+                    TempData["RetryVnPayOrderId"] = payment.order_id.Trim();
+                    return RedirectToAction("Checkout", "Order");
+                }
+            }
+            var reportedFailure = !payload.Succeeded && IsCurrentVnPayAttempt(payment, payload.Reference);
+            return RenderResult(payment, reportedFailure ? "Failed" : null);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<ActionResult> RecheckVNPay(string orderId, bool statusOnly = false, bool returnToDetails = false)
+        {
+            var payment = FindOwnedPayment(orderId);
+            if (payment == null || payment.payment_method != "VNPay") return HttpNotFound();
+            if (!statusOnly) await ReconcilePendingVnPayAsync(payment);
+            if (Request.IsAjaxRequest())
+                return Json(new { finalized = payment.payment_status == "Paid" || payment.payment_status == "Refunded" });
+            if (returnToDetails) return RedirectToAction("Details", "Order", new { id = payment.order_id.Trim() });
+            return RedirectToAction("Result", new { orderId = payment.order_id.Trim() });
+        }
+
+        private static string VnPaySuccessKey(string orderId) => "VNPayReportedSuccess:" + orderId.Trim();
+        private static string VnPayTransactionKey(string orderId) => "VNPayReportedTransaction:" + orderId.Trim();
+
+        private static bool IsCurrentVnPayAttempt(Payment payment, string reference) =>
+            !string.IsNullOrWhiteSpace(reference) && TryReadVnPayAttempt(payment.transaction_code, out var current, out _) &&
+            string.Equals(current, reference, StringComparison.Ordinal);
+
+        private async Task ReconcilePendingVnPayAsync(Payment payment)
+        {
+            if ((payment.payment_status != "Pending" && payment.payment_status != "Failed") ||
+                !TryReadVnPayAttempt(payment.transaction_code, out var reference, out var transactionDate)) return;
+
+            var sessionKey = "VNPayQuery:" + payment.order_id.Trim();
+            var now = DateTime.UtcNow;
+            if (Session[sessionKey] is DateTime lastQuery && now - lastQuery < TimeSpan.FromSeconds(10)) return;
+            Session[sessionKey] = now;
+
+            var order = payment.Order;
+            var transactionId = Equals(Session[VnPaySuccessKey(payment.order_id)], reference)
+                ? Session[VnPayTransactionKey(payment.order_id)] as string : null;
+            await QueryAndSettleAsync(db, payment, reference, transactionDate, Request.ServerVariables["LOCAL_ADDR"], transactionId);
+            db.Entry(payment).Reload();
+            db.Entry(order).Reload();
+        }
+
+        private void QueueVnPayRecheck(string orderId, string reference, decimal amount, string transactionId)
+        {
+            if (!HostingEnvironment.IsHosted) return;
+            var queued = System.Web.HttpRuntime.Cache.Add("LumiTea.VnPayBackground:" + reference, true, null,
+                DateTime.UtcNow.AddSeconds(15), System.Web.Caching.Cache.NoSlidingExpiration,
+                System.Web.Caching.CacheItemPriority.Normal, null);
+            if (queued != null) return;
+
+            var address = Request.ServerVariables["LOCAL_ADDR"];
+            HostingEnvironment.QueueBackgroundWorkItem(async cancellationToken =>
+            {
+                try
+                {
+                    using (var context = new QUANLYBANTRASUAEntities())
+                    {
+                        var payment = await context.Payments.Include(p => p.Order).FirstOrDefaultAsync(p => p.order_id == orderId && p.amount == amount &&
+                            p.payment_method == "VNPay" && (p.payment_status == "Pending" || p.payment_status == "Failed"), cancellationToken);
+                        if (payment != null && TryReadVnPayAttempt(payment.transaction_code, out var current, out var date) && current == reference)
+                            await QueryAndSettleAsync(context, payment, current, date, address, transactionId);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Background VNPay verification did not complete ({0}).", ex.GetType().Name);
+                }
+            });
+        }
+
+        private static async Task QueryAndSettleAsync(QUANLYBANTRASUAEntities context, Payment payment, string reference,
+            string transactionDate, string address, string expectedTransactionId)
+        {
+            if (transactionDate == null)
+            {
+                // For attempts issued before timestamps were stored, recover from the reservation if available.
+                var expires = context.Database.SqlQuery<DateTime?>(
+                    "SELECT MAX(expires_at_utc) FROM dbo.OrderStockReservations WHERE order_id = @p0", payment.order_id).Single();
+                transactionDate = VnPayQueryService.VietnamTimestamp(expires.HasValue
+                    ? expires.Value.AddMinutes(-OrderRules.VnPayHoldMinutes) : payment.Order.created_at.ToUniversalTime());
+            }
+
+            var transactionId = await VnPayQueryService.FindPaidTransactionAsync(reference, transactionDate, payment.amount, address,
+                expectedTransactionId);
+            if (transactionId != null)
+            {
+                SettleVnPay(new Callback
+                {
+                    OrderId = payment.order_id.Trim(), Reference = reference, TransactionId = transactionId,
+                    Amount = payment.amount, Succeeded = true
+                });
+            }
+
+        }
+
+        private static bool TryReadVnPayAttempt(string code, out string reference, out string transactionDate)
+        {
+            reference = null;
+            transactionDate = null;
+            if (code?.StartsWith(VnPayRequestPrefix, StringComparison.Ordinal) != true) return false;
+            var values = code.Substring(VnPayRequestPrefix.Length).Split('|');
+            if (values.Length > 2 || !Regex.IsMatch(values[0], @"\AOD[A-Za-z0-9]{8}(?:[A-Za-z0-9]{12})?\z")) return false;
+            if (values.Length == 2 && !DateTime.TryParseExact(values[1], "yyyyMMddHHmmss", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out _)) return false;
+            reference = values[0];
+            if (values.Length == 2) transactionDate = values[1];
+            return true;
         }
 
         private void RestoreCheckoutIfEmpty(string orderId)
         {
             var cart = new CartService();
-            if (cart.PendingVnPayOrderId != null || cart.GetCart().Count != 0) return;
+            if (cart.GetCart().Count != 0 || (cart.PendingVnPayOrderId != null && cart.PendingVnPayOrderId != orderId.Trim())) return;
 
             var lines = db.OrderDetails.Include(d => d.OrderDetailToppings).Where(d => d.order_id == orderId).ToList();
             try
@@ -170,9 +297,14 @@ namespace DoAnLapTrinhWeb.Controllers
         {
             var payload = ReadSignedCallback();
             if (payload == null) return Acknowledge("97", "Invalid signature or merchant");
+            return SettleVnPay(payload);
+        }
 
+        private static JsonResult SettleVnPay(Callback payload)
+        {
             try
             {
+                using (var db = new QUANLYBANTRASUAEntities())
                 using (var transaction = db.Database.BeginTransaction())
                 {
                     WarehouseStockService.LockOrderStock(db);
@@ -188,12 +320,13 @@ namespace DoAnLapTrinhWeb.Controllers
                             System.Diagnostics.Trace.TraceWarning("A second VNPay transaction needs reconciliation.");
                         return Acknowledge("02", "Order already confirmed");
                     }
-                    if (!payload.Succeeded && payment.transaction_code?.StartsWith(VnPayRequestPrefix, StringComparison.Ordinal) == true &&
-                        payment.transaction_code != VnPayRequestPrefix + payload.Reference)
+                    if (!payload.Succeeded && TryReadVnPayAttempt(payment.transaction_code, out var currentReference, out _) &&
+                        currentReference != payload.Reference)
                         return Acknowledge("00", "Previous payment attempt");
 
                     bool confirmed = false;
                     bool needsReconciliation = false;
+                    OrderStatusNotice notice = null;
                     if (payload.Succeeded)
                     {
                         string code = "VNP-" + payload.TransactionId;
@@ -207,12 +340,12 @@ namespace DoAnLapTrinhWeb.Controllers
                             {
                                 OrderRules.ReserveIngredients(db, order);
                                 order.status = "Confirmed";
-                                OrderRules.RecordStatus(db, order, "Pending", null);
+                                notice = OrderRules.RecordStatus(db, order, "Pending", null);
                                 confirmed = true;
                             }
                             catch (InvalidOperationException)
                             {
-                                OrderRules.CancelUnpaidVnPay(db, order, payment, null);
+                                notice = OrderRules.CancelUnpaidVnPay(db, order, payment, null);
                             }
                         }
                         needsReconciliation = order.status == "Cancelled";
@@ -222,7 +355,7 @@ namespace DoAnLapTrinhWeb.Controllers
                     }
                     else if (payload.Cancelled)
                     {
-                        OrderRules.CancelUnpaidVnPay(db, order, payment, null);
+                        notice = OrderRules.CancelUnpaidVnPay(db, order, payment, null);
                     }
                     else if (payment.payment_status == "Pending")
                     {
@@ -230,15 +363,12 @@ namespace DoAnLapTrinhWeb.Controllers
                         OrderRules.ReleaseStockReservation(db, order.order_id);
                     }
 
+                    var orderId = order.order_id.Trim();
+                    if (confirmed) NotificationService.AddNewOrderNotices(db, orderId);
                     db.SaveChanges();
                     transaction.Commit();
-                    var orderId = order.order_id.Trim();
-                    if (confirmed)
-                    {
-                        NotificationService.NotifyNewOrder(orderId);
-                        NotificationService.NotifyOrderStatus(order.user_id, orderId, "Đơn hàng đã được xác nhận");
-                    }
-                    else if (needsReconciliation)
+                    notice?.QueueEmail();
+                    if (needsReconciliation)
                     {
                         NotificationService.NotifyAdmins("Cần đối soát thanh toán VNPay", "Đơn #" + orderId + " đã hủy nhưng có giao dịch thanh toán.",
                             NotificationService.OrderStatusType, orderId, "Order");
@@ -263,18 +393,36 @@ namespace DoAnLapTrinhWeb.Controllers
 
         private ActionResult RenderResult(Payment payment, string reportedStatus = null)
         {
-            if (payment.payment_method == "VNPay" && payment.payment_status == "Paid" && payment.Order.status != "Cancelled")
+            var isVnPay = payment.payment_method == "VNPay";
+            var successKey = VnPaySuccessKey(payment.order_id);
+            var awaitingReconciliation = isVnPay && IsCurrentVnPayAttempt(payment, Session[successKey] as string) &&
+                (payment.payment_status == "Pending" || payment.payment_status == "Failed");
+            if (isVnPay && !awaitingReconciliation)
+            {
+                Session.Remove(successKey);
+                Session.Remove(VnPayTransactionKey(payment.order_id));
+            }
+            if (isVnPay && payment.payment_status == "Paid" && payment.Order.status != "Cancelled")
                 new CartService().CompleteVnPayCheckout(payment.order_id);
-            ViewBag.PaymentStatus = payment.Order.status == "Cancelled" ? "Cancelled" :
-                payment.payment_status == "Paid" ? "Success" : reportedStatus ?? payment.payment_status;
+            ViewBag.PaymentStatus = GetDisplayStatus(payment, awaitingReconciliation, reportedStatus);
+            ViewBag.AutoRecheckVNPay = awaitingReconciliation;
             ViewBag.OrderId = payment.order_id.Trim();
             ViewBag.TransactionCode = payment.transaction_code;
             ViewBag.Amount = payment.amount;
             ViewBag.Method = payment.payment_method == "VNPay" ? "VNPay" :
                 payment.payment_method == "Cash" ? "Tiền mặt" : "Chuyển khoản ngân hàng";
-            ViewBag.IsVnPay = payment.payment_method == "VNPay";
+            ViewBag.IsVnPay = isVnPay;
             ViewBag.PaidAt = payment.paid_at;
             return View("Result");
+        }
+
+        private static string GetDisplayStatus(Payment payment, bool vnpayReportedSuccess, string reportedStatus)
+        {
+            if (payment.Order.status == "Cancelled") return "Cancelled";
+            if (payment.payment_status == "Refunded") return "Refunded";
+            if (payment.payment_status == "Paid") return "Success";
+            if (vnpayReportedSuccess) return "VNPayReportedSuccess";
+            return reportedStatus ?? payment.payment_status;
         }
 
         private Callback ReadSignedCallback()
@@ -314,8 +462,10 @@ namespace DoAnLapTrinhWeb.Controllers
             };
         }
 
-        private JsonResult Acknowledge(string code, string message) =>
-            Json(new { RspCode = code, Message = message }, JsonRequestBehavior.AllowGet);
+        private static JsonResult Acknowledge(string code, string message) => new JsonResult
+        {
+            Data = new { RspCode = code, Message = message }, JsonRequestBehavior = JsonRequestBehavior.AllowGet
+        };
 
         protected override void Dispose(bool disposing)
         {

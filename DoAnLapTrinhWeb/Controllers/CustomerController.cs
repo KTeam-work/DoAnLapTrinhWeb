@@ -24,7 +24,8 @@ namespace DoAnLapTrinhWeb.Controllers
                 .ToList();
 
             int totalCustomers = customers.Count;
-            int vipCount = customers.Count(c => c.loyalty_point >= 1000 || (c.Orders.Where(o => o.status == "Completed").Sum(o => (decimal?)o.total_amount) ?? 0) >= 10000000);
+            int vipCount = customers.Count(c => MembershipRules.GetRank(c.loyalty_point,
+                c.Orders.Where(o => o.status == "Completed").Sum(o => (decimal?)o.total_amount) ?? 0) == "VIP");
 
             decimal totalRevenue = customers.SelectMany(c => c.Orders).Where(o => o.status == "Completed").Sum(o => (decimal?)o.total_amount) ?? 0;
             decimal avgSpent = totalCustomers > 0 ? (totalRevenue / totalCustomers) : 0;
@@ -69,6 +70,9 @@ namespace DoAnLapTrinhWeb.Controllers
         [ValidateAntiForgeryToken]
         public JsonResult AddCustomer(string name, string phone, string email, DateTime? birthday, string rank)
         {
+            if (!RequestAccess.IsAdmin(Session))
+                rank = "Standard";
+
             User account;
             try
             {
@@ -318,21 +322,23 @@ namespace DoAnLapTrinhWeb.Controllers
 
                 var targetStatus = locked.Value ? "Locked" : "Active";
                 var expectedStatus = locked.Value ? "Active" : "Locked";
+                var administrator = locked.Value
+                    ? AccountEmail.FindActiveAdministrator(db, RequestAccess.UserId(Session))
+                    : null;
                 var changed = db.Database.ExecuteSqlCommand(
                     "UPDATE dbo.Users SET status = @p0 WHERE user_id = @p1 AND role_id = 'R03' AND status = @p2",
                     targetStatus, customer.user_id, expectedStatus);
                 if (changed != 1)
                     return Json(new { success = false, message = "Trạng thái tài khoản đã thay đổi hoặc không hỗ trợ thao tác này. Vui lòng tải lại trang." });
 
-                if (!locked.Value)
-                    return Json(new { success = true, message = "Đã mở khóa tài khoản khách hàng." });
-
-                var emailError = AccountEmail.SendLockNotice(customer.User.email, customer.User.full_name);
+                var emailError = locked.Value
+                    ? AccountEmail.SendLockNotice(customer.User, administrator)
+                    : AccountEmail.SendUnlockNotice(customer.User.email, customer.User.full_name);
+                var statusMessage = locked.Value ? "Đã khóa tài khoản khách hàng." : "Đã mở khóa tài khoản khách hàng.";
                 return Json(new
                 {
                     success = true, emailSent = emailError == null,
-                    message = "Đã khóa tài khoản khách hàng. " +
-                        (emailError ?? "Đã gửi email thông báo đến địa chỉ đăng nhập.")
+                    message = statusMessage + " " + (emailError ?? "Đã gửi email thông báo đến địa chỉ đăng nhập.")
                 });
             }
             catch (System.Data.SqlClient.SqlException)

@@ -26,6 +26,8 @@ namespace DoAnLapTrinhWeb.Models
         public string type { get; set; }
         public decimal value { get; set; }
         public decimal min_order_amount { get; set; }
+        public string minimum_rank { get; set; }
+        public bool is_birthday { get; set; }
         public System.DateTime start_date { get; set; }
         public System.DateTime end_date { get; set; }
         public string status { get; set; }

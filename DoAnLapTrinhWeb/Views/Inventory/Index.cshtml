@@ -45,6 +45,7 @@
 
             <!-- Action buttons header -->
             <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="@Url.Action("ChuyenKho", "Inventory")" class="btn btn-outline-lumitea btn-sm px-3">Chuyển kho</a>
                 <a href="@Url.Action("LichSuNhap", "Inventory")" class="btn btn-outline-lumitea btn-sm px-3">
                     <i class="bi bi-clock-history me-1" aria-hidden="true"></i> Lịch sử nhập kho
                 </a>
@@ -133,7 +134,6 @@
                                     <select id="reasonSelect" class="form-select form-select-sm">
                                         <option value="Nhập mua hàng định kỳ" selected>Nhập mua hàng định kỳ</option>
                                         <option value="Nhập bổ sung gấp (Chạy Event)">Nhập bổ sung gấp (Chạy Event)</option>
-                                        <option value="Nhập điều chuyển nội bộ">Nhập điều chuyển nội bộ</option>
                                         <option value="Khác">Khác...</option>
                                     </select>
                                 </div>

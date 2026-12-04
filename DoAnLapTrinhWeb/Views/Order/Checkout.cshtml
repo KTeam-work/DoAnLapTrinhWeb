@@ -42,7 +42,8 @@
         }
         <form action="@Url.Action("Create", "Order")" method="POST" id="checkoutForm">
             @Html.AntiForgeryToken()
-            <input type="hidden" name="VoucherId" id="VoucherId" value="" />
+            <input type="hidden" name="VoucherId" id="VoucherId" value="@Model.AppliedVoucherId" />
+            <input type="hidden" id="AppliedDiscount" value="@Model.DiscountAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
             <!-- Số điểm khách muốn đổi (server sẽ kiểm tra lại) -->
             <input type="hidden" name="UsedPoints" id="UsedPoints" value="0" />
 
@@ -172,10 +173,19 @@
 
                         <!-- VOUCHER SECTION -->
                         <div class="input-group mb-3">
-                            <input type="text" class="form-control bg-light border-end-0" id="voucherCode" placeholder="Nhập mã ưu đãi (Ví dụ: GIAM20)">
+                            <input type="text" class="form-control bg-light border-end-0" id="voucherCode" value="@Model.AppliedVoucherCode" placeholder="Nhập mã ưu đãi (Ví dụ: GIAM20)">
                             <button class="btn border border-start-0 bg-light fw-bold" style="color: var(--lumitea-primary);" type="button" id="btnApplyVoucher">Áp dụng</button>
                         </div>
-                        <div id="voucherMessage" class="small mb-3"></div>
+                        <div id="voucherMessage" class="small mb-3" aria-live="polite">
+                            @if (Model.IsBirthdayVoucher)
+                            {
+                                <span class="text-success">Đã tự áp dụng ưu đãi sinh nhật. Bạn có thể nhập mã khác để thay thế.</span>
+                            }
+                            else if (Model.AppliedVoucherCode != null)
+                            {
+                                <span class="text-success">Đã áp dụng lại mã @Model.AppliedVoucherCode.</span>
+                            }
+                        </div>
 
                         <!-- ĐỔI ĐIỂM TÍCH LŨY -->
                         <input type="hidden" id="LoyaltyBalance" value="@Model.LoyaltyPoints" />
@@ -202,7 +212,7 @@
                         <hr class="text-muted opacity-25">
 
                         <!-- TÍNH TOÁN CHI PHÍ -->
-                        <input type="hidden" id="TotalAmountBase" value="@Model.TotalAmount" />
+                        <input type="hidden" id="TotalAmountBase" value="@Model.TotalAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
 
                         <div class="d-flex justify-content-between mb-2 text-muted small">
                             <span>Tổng tiền hàng</span>
@@ -213,8 +223,8 @@
                             <span class="fw-semibold text-dark" id="shippingFeeDisplay">@shippingFee.ToString("N0") đ</span>
                         </div>
                         <div class="d-flex justify-content-between mb-3 text-muted small">
-                            <span>Giảm giá Voucher</span>
-                            <span class="fw-semibold text-success" id="discountDisplay">- 0 đ</span>
+                            <span id="discountLabel">@(Model.IsBirthdayVoucher ? "Ưu đãi sinh nhật" : "Giảm giá Voucher")</span>
+                            <span class="fw-semibold text-success" id="discountDisplay">- @Model.DiscountAmount.ToString("N0") đ</span>
                         </div>
                         <div class="d-flex justify-content-between mb-3 text-muted small">
                             <span>Giảm giá đổi điểm</span>
@@ -224,7 +234,7 @@
                         <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded-3 mb-4">
                             <span class="fw-bold fs-6">Thành tiền</span>
                             <span class="fw-extrabold fs-4 text-danger" id="finalAmountDisplay" style="color: var(--lumitea-primary) !important;">
-                                @((Model.TotalAmount + shippingFee).ToString("N0")) <span class="fs-5 text-decoration-underline fw-normal">đ</span>
+                                @((Model.TotalAmount + shippingFee - Model.DiscountAmount).ToString("N0")) <span class="fs-5 text-decoration-underline fw-normal">đ</span>
                             </span>
                         </div>
 
@@ -243,7 +253,7 @@
 
             var totalAmountBase = parseFloat($('#TotalAmountBase').val());
             var currentShippingFee = 15000;
-            var currentDiscount = 0;
+            var currentDiscount = parseFloat($('#AppliedDiscount').val());
 
             // ===== ĐỔI ĐIỂM (1 điểm = 1.000đ) =====
             var POINT_VALUE = 1000;
@@ -348,14 +358,15 @@
                 }
 
                 $.ajax({
-                    url: '/Order/CheckVoucher',
+                    url: '@Url.Action("CheckVoucher", "Order")',
                     type: 'POST',
-                    data: { code: code, totalAmount: totalAmountBase },
+                    data: { code: code, __RequestVerificationToken: $('#checkoutForm input[name="__RequestVerificationToken"]').val() },
                     success: function (res) {
                         if (res.success) {
-                            $('#voucherMessage').html('<span class="text-success"><i class="fa-solid fa-check-circle me-1"></i>' + res.message + '</span>');
+                            $('#voucherMessage').empty().append($('<span class="text-success">').text(res.message));
 
                             currentDiscount = res.discountAmount;
+                            $('#discountLabel').text('Giảm giá Voucher');
                             $('#discountDisplay').text('- ' + currentDiscount.toLocaleString('vi-VN') + ' đ');
 
                             // Lưu vào input ẩn để đẩy lên Controller khi submit
@@ -363,14 +374,7 @@
 
                             updateFinalAmount();
                         } else {
-                            $('#voucherMessage').html('<span class="text-danger"><i class="fa-solid fa-circle-xmark me-1"></i>' + res.message + '</span>');
-
-                            // Reset voucher nếu nhập sai mã mới
-                            currentDiscount = 0;
-                            $('#discountDisplay').text('- 0 đ');
-                            $('#VoucherId').val('');
-
-                            updateFinalAmount();
+                            $('#voucherMessage').empty().append($('<span class="text-danger">').text(res.message));
                         }
                     },
                     error: function () {

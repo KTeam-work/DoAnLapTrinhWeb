@@ -1,0 +1,27 @@
+@model IEnumerable<DoAnLapTrinhWeb.Models.Topping>
+@{
+    var group = (string)ViewData["ToppingGroup"];
+    var selected = ViewData["ProductToppings"] as IEnumerable<DoAnLapTrinhWeb.Models.ProductTopping>;
+    var selectedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    if (selected != null)
+    {
+        selectedIds.UnionWith(selected.Where(link => link.is_allowed).Select(link => link.topping_id.Trim()));
+    }
+}
+<div id="@group" class="row g-2">
+    @if (!Model.Any())
+    {
+        <div class="col-12 text-muted small">Chưa có topping đang bán.</div>
+    }
+    @foreach (var topping in Model)
+    {
+        var toppingId = topping.topping_id.Trim();
+        var optionId = group + "-" + toppingId;
+        <div class="col-12 col-sm-6">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="toppingIds" id="@optionId" value="@toppingId" checked="@selectedIds.Contains(toppingId)" />
+                <label class="form-check-label" for="@optionId">@topping.name</label>
+            </div>
+        </div>
+    }
+</div>

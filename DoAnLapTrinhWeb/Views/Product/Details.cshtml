@@ -10,7 +10,9 @@
     }
 
     var sizes = Model.ProductSizes ?? new List<DoAnLapTrinhWeb.Models.ProductSize>();
-    var productToppings = Model.ProductToppings ?? new List<DoAnLapTrinhWeb.Models.ProductTopping>();
+    var productToppings = Model.ProductToppings.Where(topping => topping.is_allowed).ToList();
+    var activeToppings = ViewBag.ActiveToppings as IEnumerable<DoAnLapTrinhWeb.Models.Topping>
+        ?? Enumerable.Empty<DoAnLapTrinhWeb.Models.Topping>();
 
     var minPrice = sizes.Any() ? sizes.Min(x => x.price_add) : 0;
     var maxPrice = sizes.Any() ? sizes.Max(x => x.price_add) : 0;
@@ -139,6 +141,54 @@
         flex-direction: column;
         justify-content: space-between;
         transition: all .3s ease;
+    }
+
+    #editProductModal {
+        --edit-accent: var(--brand-accent-text, #9b2941);
+        --edit-accent-dark: var(--brand-wine, #541a2e);
+        --edit-border: var(--brand-border, #ecdcd7);
+    }
+
+    #editProductModal .modal-header {
+        background: linear-gradient(120deg, var(--edit-accent-dark), var(--edit-accent));
+    }
+
+    #editProductModal .modal-footer {
+        gap: .5rem;
+        border-top-color: var(--edit-border);
+    }
+
+    #editProductModal .size-prices-heading {
+        color: var(--edit-accent-dark);
+        font-weight: 800;
+    }
+
+    #editProductModal .form-control:focus,
+    #editProductModal .form-select:focus {
+        border-color: var(--edit-accent);
+        box-shadow: 0 0 0 3px rgba(155, 41, 65, .14);
+    }
+
+    #editProductModal .modal-footer .btn {
+        margin: 0;
+        padding: .6rem 1rem;
+        border-radius: .5rem;
+        font-weight: 600;
+    }
+
+    #editProductModal .edit-product-save {
+        --bs-btn-color: #fff;
+        --bs-btn-bg: var(--edit-accent);
+        --bs-btn-border-color: var(--edit-accent);
+        --bs-btn-hover-color: #fff;
+        --bs-btn-hover-bg: var(--edit-accent-dark);
+        --bs-btn-hover-border-color: var(--edit-accent-dark);
+        --bs-btn-active-color: #fff;
+        --bs-btn-active-bg: var(--edit-accent-dark);
+        --bs-btn-active-border-color: var(--edit-accent-dark);
+        --bs-btn-disabled-color: #fff;
+        --bs-btn-disabled-bg: var(--edit-accent);
+        --bs-btn-disabled-border-color: var(--edit-accent);
     }
 
         .review-card:hover {
@@ -445,9 +495,9 @@
                         </span>
                     </div>
 
-                    <span class="category-badge">
-                        @productToppings.Count topping
-                    </span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="openEditModal(true)">
+                        Sửa topping
+                    </button>
 
                 </div>
 
@@ -471,6 +521,10 @@
 
                                         <div style="color:#213430;font-size:13px;font-weight:700;">
                                             @toppingName
+                                            @if (pt.Topping?.status != "Active")
+                                            {
+                                                <span class="small text-muted">(Ngừng bán)</span>
+                                            }
                                         </div>
 
                                     </div>
@@ -555,22 +609,24 @@
 <div class="modal fade product-page-modal"
      id="editProductModal"
      tabindex="-1"
+     aria-labelledby="editProductTitle"
      aria-hidden="true">
 
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
 
         <div class="modal-content">
 
             <div class="modal-header">
 
-                <h5 class="modal-title">
+                <h5 class="modal-title" id="editProductTitle">
                     <i class="bi bi-pencil-square me-2"></i>
                     Chỉnh sửa sản phẩm
                 </h5>
 
                 <button type="button"
                         class="btn-close"
-                        data-bs-dismiss="modal">
+                        data-bs-dismiss="modal"
+                        aria-label="Đóng">
                 </button>
 
             </div>
@@ -582,7 +638,7 @@
                     <div class="row g-4">
 
                         <div class="col-md-4">
-                            <label class="modal-label">Mã sản phẩm</label>
+                            <label for="editProductId" class="modal-label">Mã sản phẩm</label>
 
                             <input type="text"
                                    id="editProductId"
@@ -591,17 +647,19 @@
                         </div>
 
                         <div class="col-md-8">
-                            <label class="modal-label">
+                            <label for="editProductName" class="modal-label">
                                 Tên sản phẩm <span class="text-danger">*</span>
                             </label>
 
                             <input type="text"
                                    id="editProductName"
-                                   class="form-control" />
+                                   class="form-control"
+                                   maxlength="150"
+                                   required />
                         </div>
 
                         <div class="col-md-6">
-                            <label class="modal-label">Loại sản phẩm</label>
+                            <label for="editProductCategory" class="modal-label">Loại sản phẩm</label>
 
                             <select id="editProductCategory"
                                     class="form-select">
@@ -620,7 +678,7 @@
                         </div>
 
                         <div class="col-md-6">
-                            <label class="modal-label">Trạng thái</label>
+                            <label for="editProductStatus" class="modal-label">Trạng thái</label>
 
                             <select id="editProductStatus"
                                     class="form-select">
@@ -632,10 +690,11 @@
                         </div>
 
                         <div class="col-12">
-                            <label class="modal-label">Mô tả sản phẩm</label>
+                            <label for="editProductDescription" class="modal-label">Mô tả sản phẩm</label>
 
                             <textarea id="editProductDescription"
                                       class="form-control"
+                                      maxlength="500"
                                       rows="3"></textarea>
                         </div>
 
@@ -644,13 +703,18 @@
                     <!-- SIZE PRICES -->
                     <div class="mt-4">
 
-                        <h5 style="color:#20584f;font-weight:800;">
+                        <h5 class="size-prices-heading">
                             <i class="bi bi-cash-stack me-2"></i>
                             Cập nhật giá theo size
                         </h5>
 
                         @Html.Partial("_SizePriceFields", sizeDefinitions, new ViewDataDictionary { { "PriceGroup", "detailSizePrices" }, { "ProductSizes", sizes } })
                     </div>
+
+                    <fieldset class="mt-4" id="detailToppingFields" tabindex="-1">
+                        <legend class="h6 size-prices-heading">Topping đi kèm</legend>
+                        @Html.Partial("_ToppingFields", activeToppings, new ViewDataDictionary { { "ToppingGroup", "detailToppingOptions" }, { "ProductToppings", productToppings } })
+                    </fieldset>
 
                 </form>
 
@@ -659,14 +723,15 @@
             <div class="modal-footer">
 
                 <button type="button"
-                        class="btn-filter"
+                        class="btn btn-outline-secondary"
                         data-bs-dismiss="modal">
                     Hủy
                 </button>
 
-                <button type="button"
-                        class="btn-save"
-                        onclick="saveProductEdit()">
+                <button type="submit"
+                        form="editProductForm"
+                        id="saveProductEditButton"
+                        class="btn edit-product-save">
                     Lưu thay đổi
                 </button>
 
@@ -1000,7 +1065,9 @@
     }
 
     // Mở modal chỉnh sửa thông tin sản phẩm
-    function openEditModal() {
+    function openEditModal(focusToppings = false) {
+
+        document.getElementById("editProductForm").reset();
 
         document.getElementById("editProductId").value = detailProduct.id;
         document.getElementById("editProductName").value = detailProduct.name;
@@ -1020,13 +1087,20 @@
             return;
         }
 
-        bootstrap.Modal
-            .getOrCreateInstance(document.getElementById("editProductModal"))
-            .show();
+        const modal = document.getElementById("editProductModal");
+        if (focusToppings) {
+            modal.addEventListener("shown.bs.modal", () => document.getElementById("detailToppingFields").focus(), { once: true });
+        }
+        bootstrap.Modal.getOrCreateInstance(modal).show();
     }
 
     // Lưu chỉnh sửa thông tin sản phẩm
-    async function saveProductEdit() {
+    document.getElementById("editProductForm").addEventListener("submit", saveProductEdit);
+
+    async function saveProductEdit(event) {
+        event.preventDefault();
+        const saveButton = document.getElementById("saveProductEditButton");
+        if (saveButton.disabled) return;
 
         const productId =
             document.getElementById("editProductId").value.trim();
@@ -1058,9 +1132,17 @@
 
         if (ProductSizePrices.append("detailSizePrices", formData) < 0) return;
 
+        formData.append("updateToppings", "true");
+        document.querySelectorAll('#detailToppingOptions input[name="toppingIds"]:checked').forEach(input => {
+            formData.append("toppingIds", input.value);
+        });
+
         // Giữ nguyên ảnh hiện tại khi chỉ sửa thông tin
         formData.append("remove_image", "false");
 
+        saveButton.disabled = true;
+        saveButton.textContent = "Đang lưu…";
+        let saved = false;
         try {
 
             const response = await fetch('@Url.Action("Edit", "Product")', {
@@ -1077,11 +1159,10 @@
             const result = await response.json();
 
             if (result.success) {
-
+                saved = true;
                 await AppDialog.show(result.message, "success");
 
-                window.location.href =
-                    result.redirectUrl || '@Url.Action("Index", "Product")';
+                window.location.reload();
 
             } else {
 
@@ -1093,6 +1174,11 @@
             console.error(error);
 
             AppDialog.show("Lỗi kết nối máy chủ.");
+        } finally {
+            if (!saved) {
+                saveButton.disabled = false;
+                saveButton.textContent = "Lưu thay đổi";
+            }
         }
     }
 

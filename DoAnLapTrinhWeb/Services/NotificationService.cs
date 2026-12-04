@@ -40,8 +40,10 @@ namespace DoAnLapTrinhWeb.Services
                 : voucher.value.ToString("N0", culture) + " đ";
             var condition = voucher.min_order_amount == 0 ? " cho mọi giá trị đơn hàng"
                 : " cho đơn từ " + voucher.min_order_amount.ToString("N0", culture) + " đ";
+            var audience = voucher.minimum_rank == "Standard" ? ""
+                : $" Hạng áp dụng: {MembershipRules.VoucherAudience(voucher.minimum_rank)}.";
             return $"Mã {voucher.code.Trim()} giảm {discount}{condition}. " +
-                $"Áp dụng từ {voucher.start_date:dd/MM/yyyy HH:mm} đến {voucher.end_date:dd/MM/yyyy HH:mm}.";
+                $"Áp dụng từ {voucher.start_date:dd/MM/yyyy HH:mm} đến {voucher.end_date:dd/MM/yyyy HH:mm}.{audience}";
         }
 
         internal static void AddLowStock(QUANLYBANTRASUAEntities db, Ingredient ingredient, decimal remaining)
@@ -90,8 +92,17 @@ namespace DoAnLapTrinhWeb.Services
             NotifyAdmins(NewOrderTitle, "Đơn #" + orderId, OrderStatusType, orderId, "Order");
         }
 
-        internal static void NotifyOrderStatus(string userId, string orderId, string title) =>
-            Send(userId, title, title + " cho đơn #" + orderId + ".", OrderStatusType, orderId, "Order");
+        internal static void AddNewOrderNotices(QUANLYBANTRASUAEntities db, string orderId)
+        {
+            var notified = db.Notifications.Where(n => n.Title == NewOrderTitle && n.Type == OrderStatusType && n.ReferenceId == orderId)
+                .Select(n => n.UserId);
+            foreach (var userId in ActiveWorkspaceIds(db).Where(id => !notified.Contains(id)).ToList())
+                Add(db, userId, NewOrderTitle, "Đơn #" + orderId, OrderStatusType, orderId, "Order");
+        }
+
+        private static IQueryable<string> ActiveWorkspaceIds(QUANLYBANTRASUAEntities db) =>
+            db.Users.Where(u => u.status == "Active" && (u.role_id == "R01" || u.role_id == "R02"))
+                .Select(u => u.user_id);
 
         /// <summary>
         /// Gửi thông báo đến một người dùng cụ thể
@@ -135,10 +146,7 @@ namespace DoAnLapTrinhWeb.Services
             {
                 using (var db = new QUANLYBANTRASUAEntities())
                 {
-                    var adminUsers = db.Users
-                        .Where(u => u.status == "Active" && (u.role_id == "R01" || u.role_id == "R02"))
-                        .Select(u => u.user_id)
-                        .ToList();
+                    var adminUsers = ActiveWorkspaceIds(db).ToList();
 
                     foreach (var adminId in adminUsers)
                     {

@@ -2,6 +2,11 @@
     ViewBag.Title = "Trang Chủ - LumiTea Organic Tea & Matcha";
 
     string userRole = (Session["UserRole"]?.ToString() ?? "").Trim();
+    bool isSignedIn = !string.IsNullOrWhiteSpace(Session["UserId"]?.ToString());
+    bool canOrderFromStorefront = Session["StorefrontPreview"] == null && (!isSignedIn || userRole == "R03");
+    string featuredProductAction = canOrderFromStorefront ? "Chọn Món" : "Xem món";
+    var featuredProductIds = ViewBag.FeaturedProductIds as System.Collections.Generic.HashSet<string>
+        ?? new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
 
     if (userRole == "R02")
     {
@@ -220,6 +225,8 @@
             <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-4 text-center">
 
                 <!-- SP 1 -->
+                @if (featuredProductIds.Contains("PRD02"))
+                {
                 <div class="col ocha-reveal">
                     <div class="product-card h-100 d-flex flex-column">
                         <span class="ocha-badge-pill">Organic</span>
@@ -238,13 +245,16 @@
                         <div class="product-price-tag mt-auto">
                             <span>M: 35.000đ</span> &bull; <span>L: 45.000đ</span>
                         </div>
-                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
-                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        <a href="@Url.Action("Index", "Menu", new { productId = "PRD02" })" class="ocha-btn-order-hover">
+                            <i class="fa-solid @(canOrderFromStorefront ? "fa-plus" : "fa-eye") me-1"></i> @featuredProductAction
                         </a>
                     </div>
                 </div>
+                }
 
                 <!-- SP 2 -->
+                @if (featuredProductIds.Contains("PRD01"))
+                {
                 <div class="col ocha-reveal">
                     <div class="product-card h-100 d-flex flex-column">
                         <span class="ocha-badge-pill gold">Best Seller</span>
@@ -263,13 +273,16 @@
                         <div class="product-price-tag mt-auto">
                             <span>M: 40.000đ</span> &bull; <span>L: 50.000đ</span>
                         </div>
-                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
-                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        <a href="@Url.Action("Index", "Menu", new { productId = "PRD01" })" class="ocha-btn-order-hover">
+                            <i class="fa-solid @(canOrderFromStorefront ? "fa-plus" : "fa-eye") me-1"></i> @featuredProductAction
                         </a>
                     </div>
                 </div>
+                }
 
                 <!-- SP 3 -->
+                @if (featuredProductIds.Contains("PRD07"))
+                {
                 <div class="col ocha-reveal">
                     <div class="product-card h-100 d-flex flex-column">
                         <span class="ocha-badge-pill">Signature</span>
@@ -288,20 +301,23 @@
                         <div class="product-price-tag mt-auto">
                             <span>M: 45.000đ</span> &bull; <span>L: 55.000đ</span>
                         </div>
-                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
-                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        <a href="@Url.Action("Index", "Menu", new { productId = "PRD07" })" class="ocha-btn-order-hover">
+                            <i class="fa-solid @(canOrderFromStorefront ? "fa-plus" : "fa-eye") me-1"></i> @featuredProductAction
                         </a>
                     </div>
                 </div>
+                }
 
                 <!-- SP 4 -->
+                @if (featuredProductIds.Contains("PRD12"))
+                {
                 <div class="col ocha-reveal">
                     <div class="product-card h-100 d-flex flex-column">
                         <span class="ocha-badge-pill">Kyoto Matcha</span>
                         <div class="product-img-box">
-                            <img src="~/Assets/banner3.jpg" alt="Matcha Đậu Đỏ Uji">
+                            <img src="~/Assets/matcha_da_xay_kem_tuoi.jpg" alt="Matcha Đá Xay Kem Tươi">
                         </div>
-                        <h6 class="fw-bold">Matcha Đậu Đỏ Uji</h6>
+                        <h6 class="fw-bold">Matcha Đá Xay Kem Tươi</h6>
                         <div class="d-flex justify-content-center align-items-center gap-1 text-warning small mb-2">
                             <i class="fa-solid fa-star"></i>
                             <i class="fa-solid fa-star"></i>
@@ -311,13 +327,14 @@
                             <span class="text-muted ms-1">(5.0)</span>
                         </div>
                         <div class="product-price-tag mt-auto">
-                            <span>M: 38.000đ</span> &bull; <span>L: 48.000đ</span>
+                            <span>M: 48.000đ</span> &bull; <span>L: 54.000đ</span>
                         </div>
-                        <a href="~/Menu/Index" class="ocha-btn-order-hover">
-                            <i class="fa-solid fa-plus me-1"></i> Chọn Món
+                        <a href="@Url.Action("Index", "Menu", new { productId = "PRD12" })" class="ocha-btn-order-hover">
+                            <i class="fa-solid @(canOrderFromStorefront ? "fa-plus" : "fa-eye") me-1"></i> @featuredProductAction
                         </a>
                     </div>
                 </div>
+                }
 
             </div>
 
@@ -503,7 +520,7 @@
     <!-- =========================================================================
          KHỐI 9: CHATBOT AI HỖ TRỢ KHÁCH HÀNG
          ========================================================================= -->
-    @if (userRole == "R03")
+    @if (userRole == "R03" && Session["StorefrontPreview"] == null)
     {
         <!-- NÚT CHATBOT -->
         <button type="button" id="chatToggle" class="chat-toggle" title="Trò chuyện cùng trợ lý ảo LumiTea"
@@ -546,7 +563,7 @@
                         </div>
 
                         <div class="bubble bubble-bot">
-                            Kính chào quý khách! Em là trợ lý LumiTea. Em có thể tư vấn món trà hữu cơ hợp khẩu vị, tra cứu giá và hỗ trợ tình trạng đơn hàng. Quý khách cần em hỗ trợ gì ạ?
+                            Em là trợ lý LumiTea. Em có thể gợi ý món hợp khẩu vị, tra giá và kiểm tra tình trạng đơn hàng.
                         </div>
                     </div>
                 </div>
@@ -560,7 +577,8 @@
                        name="userMessage"
                        class="form-control"
                        aria-label="Câu hỏi của bạn"
-                       placeholder="Nhập câu hỏi của bạn..." />
+                       maxlength="2000"
+                       placeholder="Ví dụ: Nay nắng nóng nên uống gì?" />
 
                 <button type="submit" id="sendBtn" class="chat-send" aria-label="Gửi tin nhắn">
                     <i class="fa-solid fa-paper-plane" aria-hidden="true"></i>

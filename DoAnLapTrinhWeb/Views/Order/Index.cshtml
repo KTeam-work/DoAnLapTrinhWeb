@@ -35,14 +35,14 @@
             </div>
         </div>
 
-        <button type="button" class="btn btn-tea" onclick="location.reload()">
+        <button type="button" id="refreshOrderPage" class="btn btn-tea" onclick="location.reload()">
             <i class="bi bi-arrow-clockwise me-2"></i>
             Làm mới trang
         </button>
     </div>
 
     <!-- SUMMARY (THỐNG KÊ NHANH) -->
-    <div class="summary-grid">
+    <div class="summary-grid" id="orderQueue" data-count="@(Model?.Count() ?? 0)" data-size-url="@Url.Action("QueueSize", "Order")">
         <div class="summary-card">
             <span class="summary-label">Tổng số đơn</span>
             <strong class="summary-number">@(Model?.Count() ?? 0)</strong>
@@ -213,6 +213,10 @@
                                         case "Confirmed":
                                             nextStatus = "Preparing";
                                             actionLabel = "Pha chế";
+                                            if (paid && payment.payment_method == "VNPay")
+                                            {
+                                                paymentMessage = "Đã thanh toán VNPay";
+                                            }
                                             break;
                                         case "Preparing":
                                             if (item.delivery_type == "Delivery")
@@ -293,6 +297,9 @@
     const statusFilter = document.getElementById("statusFilter");
     const noMatchingOrders = document.getElementById("noMatchingOrders");
     const token = document.querySelector(".product-table-card input[name='__RequestVerificationToken']").value;
+    const orderQueue = document.getElementById("orderQueue");
+    const refreshOrderPage = document.getElementById("refreshOrderPage");
+    let orderActionPending = false;
 
     document.addEventListener("DOMContentLoaded", function () {
         orderTableBody.querySelectorAll(".order-more-btn").forEach(button => {
@@ -321,10 +328,10 @@
             }
         }
 
-        if (!await AppDialog.confirm("Xác nhận “" + button.textContent.trim() + "” cho đơn " + orderCode + "?")) return;
-
-        buttons.forEach(action => { action.disabled = true; });
+        orderActionPending = true;
         try {
+            if (!await AppDialog.confirm("Xác nhận “" + button.textContent.trim() + "” cho đơn " + orderCode + "?")) return;
+            buttons.forEach(action => { action.disabled = true; });
             const response = await fetch(cell.dataset.updateUrl, {
                 method: "POST",
                 headers: {
@@ -346,8 +353,35 @@
         } catch (error) {
             await AppDialog.show(error instanceof TypeError ? "Không thể kết nối máy chủ. Vui lòng thử lại." : error.message);
             buttons.forEach(action => { action.disabled = false; });
+        } finally {
+            orderActionPending = false;
         }
     });
+
+    async function checkForNewOrders() {
+        try {
+            if (document.hidden || orderActionPending) return;
+            const response = await fetch(orderQueue.dataset.sizeUrl, {
+                cache: 'no-store', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!response.ok) return;
+            const queue = await response.json();
+            if (queue.count <= Number(orderQueue.dataset.count)) return;
+
+            if (!orderActionPending && !searchOrder.value.trim() && document.activeElement !== searchOrder &&
+                document.activeElement !== statusFilter && statusFilter.value === 'all' && !orderTableBody.querySelector('.dropdown-menu.show')) {
+                location.reload();
+                return;
+            }
+            refreshOrderPage.textContent = 'Có đơn mới · Xem tất cả';
+            refreshOrderPage.onclick = () => location.assign('@Url.Action("Index", "Order")');
+        } catch {
+            // Manual refresh remains available if the status check fails.
+        } finally {
+            setTimeout(checkForNewOrders, 10000);
+        }
+    }
+    setTimeout(checkForNewOrders, 10000);
 
     function filterOrders() {
         const keyword = searchOrder.value.trim().toLowerCase();

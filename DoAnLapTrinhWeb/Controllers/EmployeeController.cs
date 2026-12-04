@@ -203,8 +203,11 @@ namespace DoAnLapTrinhWeb.Controllers
                 return Json(new { success = false, message = "Bạn không thể tự khóa tài khoản đang đăng nhập!" });
 
             user.status = (user.status == "Active") ? "Locked" : "Active";
+            bool isActive = user.status == "Active";
+            User administrator;
             try
             {
+                administrator = isActive ? null : AccountEmail.FindActiveAdministrator(db, currentUserId);
                 db.SaveChanges();
             }
             catch (Exception ex) when (ex is DbUpdateException || ex is SqlException)
@@ -212,10 +215,9 @@ namespace DoAnLapTrinhWeb.Controllers
                 return Json(new { success = false, message = "Không thể cập nhật trạng thái nhân viên. Vui lòng thử lại." });
             }
 
-            bool isActive = user.status == "Active";
             var emailError = isActive
                 ? AccountEmail.SendUnlockNotice(user.email, user.full_name)
-                : AccountEmail.SendLockNotice(user.email, user.full_name);
+                : AccountEmail.SendLockNotice(user, administrator);
             var message = emailError == null
                 ? (isActive ? "Đã mở khóa tài khoản và gửi email thông báo." : "Đã tạm khóa tài khoản và gửi email thông báo.")
                 : (isActive ? "Đã mở khóa tài khoản nhưng không gửi được email: " : "Đã tạm khóa tài khoản nhưng không gửi được email: ") + emailError;

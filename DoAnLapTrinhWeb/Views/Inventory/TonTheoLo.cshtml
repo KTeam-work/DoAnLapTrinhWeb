@@ -11,7 +11,10 @@
 <div class="container-fluid px-4 mt-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
         <h1 class="h4 fw-bold text-success mb-0">Tồn kho theo lô</h1>
-        <a href="@Url.Action("LichSuXuat", new { warehouseId })" class="btn btn-outline-success">Lịch sử xuất kho</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="@Url.Action("ChuyenKho", new { sourceWarehouseId = warehouseId })" class="btn btn-primary">Lập phiếu chuyển kho</a>
+            <a href="@Url.Action("LichSuXuat", new { warehouseId })" class="btn btn-outline-success">Lịch sử xuất kho</a>
+        </div>
     </div>
 
     <form method="get" action="@Url.Action("TonTheoLo")" class="row g-2 align-items-end mb-4">

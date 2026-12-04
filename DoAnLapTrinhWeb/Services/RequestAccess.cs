@@ -12,10 +12,22 @@ namespace DoAnLapTrinhWeb.Services
 {
     internal static class RequestAccess
     {
+        private const string StorefrontPreviewKey = "StorefrontPreview";
+        internal const string StorefrontViewer = "StorefrontViewer";
+
         internal static string UserId(HttpSessionStateBase session) => (session?["UserId"] as string)?.Trim();
         internal static string Role(HttpSessionStateBase session) => (session?["UserRole"] as string)?.Trim();
         internal static bool IsAdmin(HttpSessionStateBase session) => Role(session) == "R01";
         internal static bool IsStaff(HttpSessionStateBase session) => IsAdmin(session) || Role(session) == "R02";
+        internal static bool IsCustomer(HttpSessionStateBase session) => Role(session) == "R03";
+        internal static bool IsStorefrontPreview(HttpSessionStateBase session) => session?[StorefrontPreviewKey] != null;
+        internal static string StorefrontWorkspaceRole(HttpSessionStateBase session) => session?[StorefrontPreviewKey] as string;
+
+        internal static void SetStorefrontPreview(HttpSessionStateBase session, string workspaceRole)
+        {
+            if (workspaceRole == "R01" || workspaceRole == "R02") session[StorefrontPreviewKey] = workspaceRole;
+            else session.Remove(StorefrontPreviewKey);
+        }
 
         internal static bool IsActive(HttpSessionStateBase session)
         {
@@ -30,7 +42,8 @@ namespace DoAnLapTrinhWeb.Services
                 if ((role == "R01" || role == "R02" || role == "R03") &&
                     string.Equals(session["PasswordStamp"] as string, AccountPasswords.Fingerprint(user.password), StringComparison.Ordinal))
                 {
-                    session["UserRole"] = role;
+                    if (IsStorefrontPreview(session)) SetStorefrontPreview(session, role);
+                    session["UserRole"] = IsStorefrontPreview(session) ? StorefrontViewer : role;
                     return true;
                 }
             }
@@ -72,11 +85,12 @@ namespace DoAnLapTrinhWeb.Services
         {
             var http = context.HttpContext;
             var request = http.Request;
-            var controller = context.ActionDescriptor.ControllerDescriptor.ControllerName;
-            var action = context.ActionDescriptor.ActionName;
+            var controller = context.ActionDescriptor.ControllerDescriptor.ControllerName.ToUpperInvariant();
+            var action = context.ActionDescriptor.ActionName.ToUpperInvariant();
             var role = RequiredRole(controller, action);
+            var guestCart = role == "guestCart" && string.IsNullOrEmpty(RequestAccess.UserId(http.Session));
 
-            if (role != null && !RequestAccess.IsActive(http.Session))
+            if (role != null && !guestCart && !RequestAccess.IsActive(http.Session))
             {
                 context.Result = RequestAccess.IsRead(request) && !request.IsAjaxRequest() &&
                     !((request.AppRelativeCurrentExecutionFilePath ?? "").StartsWith("~/api/", StringComparison.OrdinalIgnoreCase))
@@ -88,8 +102,10 @@ namespace DoAnLapTrinhWeb.Services
                 return;
             }
 
-            if ((role == "admin" && !RequestAccess.IsAdmin(http.Session)) ||
-                (role == "staff" && !RequestAccess.IsStaff(http.Session)))
+            if ((RequestAccess.IsStorefrontPreview(http.Session) && !CanPreview(controller, action)) ||
+                (role == "admin" && !RequestAccess.IsAdmin(http.Session)) ||
+                (role == "staff" && !RequestAccess.IsStaff(http.Session)) ||
+                ((role == "customer" || (role == "guestCart" && !guestCart)) && !RequestAccess.IsCustomer(http.Session)))
             {
                 context.Result = new HttpStatusCodeResult(403);
                 return;
@@ -99,11 +115,26 @@ namespace DoAnLapTrinhWeb.Services
                 context.Result = new HttpStatusCodeResult(403);
         }
 
+        private static bool CanPreview(string controller, string action)
+        {
+            switch (controller)
+            {
+                case "HOME": return action == "INDEX";
+                case "MENU": return action == "INDEX" || action == "GETPRODUCTDETAILS";
+                case "REVIEW": return action == "PRODUCT";
+                case "VOUCHERAPI": return action == "GETAVAILABLEVOUCHERS";
+                case "ACCOUNT": return action == "STOREFRONTPREVIEW" || action == "LOGOUT";
+                case "PAYMENT": return action == "VNPAYIPN";
+                default: return false;
+            }
+        }
+
         private static string RequiredRole(string controller, string action)
         {
-            action = action.ToUpperInvariant();
-            switch (controller.ToUpperInvariant())
+            switch (controller)
             {
+                case "ACCOUNT":
+                    return action == "STOREFRONTPREVIEW" ? "user" : null;
                 case "DASHBOARD":
                 case "EMPLOYEE":
                 case "CATEGORY":
@@ -115,7 +146,7 @@ namespace DoAnLapTrinhWeb.Services
                 case "REVIEW":
                     return action == "PRODUCT" ? null : "admin";
                 case "PRODUCT":
-                    return action == "SUBMITREVIEW" || action == "EDITREVIEW" ? "user" : action == "DETAILS" ? null : "admin";
+                    return action == "SUBMITREVIEW" || action == "EDITREVIEW" ? "customer" : "admin";
                 case "CUSTOMER":
                     return action == "INDEX" || action == "DETAILS" || action == "ADDCUSTOMER" ||
                         action == "UPDATEPROFILE" || action == "SENDACCOUNTINVITATION" ? "staff" : "admin";
@@ -126,16 +157,24 @@ namespace DoAnLapTrinhWeb.Services
                 case "INVENTORY":
                     return "staff";
                 case "ORDER":
-                    return action == "INDEX" || action == "POS" || action == "POSAVAILABILITY" || action == "CREATEPOSORDER" || action == "GETCUSTOMERINFO"
-                        ? "staff" : "user";
+                    if (action == "INDEX" || action == "QUEUESIZE" || action == "POS" || action == "POSAVAILABILITY" || action == "CREATEPOSORDER" || action == "GETCUSTOMERINFO")
+                        return "staff";
+                    return action == "DETAILS" || action == "TRACKING" ? "user" : "customer";
                 case "ORDERAPI":
-                    return action == "UPDATESTATUS" ? "staff" : "user";
+                    if (action == "UPDATESTATUS") return "staff";
+                    return action == "CREATEORDER" ? "customer" : "user";
                 case "PAYMENT":
-                    return action == "VNPAYRETURN" || action == "VNPAYIPN" ? null : "user";
+                    return action == "VNPAYRETURN" || action == "VNPAYIPN" ? null : "customer";
+                case "CART":
+                    return "guestCart";
+                case "VOUCHERAPI":
+                    return action == "GETAVAILABLEVOUCHERS" ? null : "customer";
                 case "PROFILE":
                     return "user";
+                case "CHATBOT":
+                    return "customer";
                 case "MENU":
-                    return action == "INDEX" || action == "GETPRODUCTDETAILS" ? null : "user";
+                    return action == "INDEX" || action == "GETPRODUCTDETAILS" ? null : "customer";
                 case "NOTIFICATION":
                     return action == "GETNOTIFICATIONS" ? null : "user";
                 default:

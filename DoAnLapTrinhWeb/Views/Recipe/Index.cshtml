@@ -83,7 +83,7 @@
                     <div class="row g-2 mb-4">
                         <div class="col-6 col-md-4">
                             <div class="stat-box">
-                                <div class="text-muted small">GIÁ BÁN CƠ BẢN</div>
+                                <div class="text-muted small">GIÁ BÁN THEO SIZE</div>
                                 <div class="fs-5 fw-bold text-dark mt-1" id="statPrice">0 đ</div>
                             </div>
                         </div>
@@ -151,9 +151,9 @@
                 <div class="modal-body py-3">
                     <form id="ingForm">
                         <div class="mb-3">
-                            <label for="selectRecipeWarehouse" class="form-label small fw-bold">Lọc theo kho xuất</label>
+                            <label for="selectRecipeWarehouse" class="form-label small fw-bold">Kho xuất pha chế</label>
                             <select class="form-select" id="selectRecipeWarehouse">
-                                <option value="">Tất cả kho</option>
+                                <option value="">Dùng kho mặc định của nguyên liệu</option>
                             </select>
                         </div>
                         <div class="mb-3">
@@ -219,11 +219,14 @@
 
             // Tự động điền đơn vị và tồn kho khi chọn nguyên liệu ở Modal
             $('#selectIngredientId').on('change', function () {
-                let id = $(this).val();
-                let ing = availableIngredients.find(x => x.id === id);
+                const ing = availableIngredients.find(item => item.id === this.value);
+                const warehouse = document.getElementById('selectRecipeWarehouse');
+                const warehouseId = Number(warehouse.value) || ing?.issueWarehouseId;
+                const warehouseName = warehouse.value ? warehouse.selectedOptions[0].text : ing?.issueWarehouseName;
+                const stock = ing?.stockLocations.find(location => location.warehouseId === warehouseId)?.stock ?? 0;
                 $('#ingUnitDisplay').val(ing?.unit || '');
-                $('#ingWarehouseDisplay').text(ing?.warehouseName ? 'Tồn tại ' + ing.warehouseName : 'Tồn tại kho xuất');
-                $('#ingStockDisplay').text(ing ? ing.stock.toLocaleString('vi-VN') + ' ' + ing.unit : '—');
+                $('#ingWarehouseDisplay').text(ing && warehouseName ? 'Tồn tại ' + warehouseName : 'Tồn kho');
+                $('#ingStockDisplay').text(ing ? stock.toLocaleString('vi-VN') + ' ' + ing.unit : '—');
             });
         });
 
@@ -243,7 +246,7 @@
                     }
 
                     availableIngredients = res.data;
-                    warehouse.replaceChildren(new Option('Tất cả kho', ''));
+                    warehouse.replaceChildren(new Option('Dùng kho mặc định của nguyên liệu', ''));
                     res.warehouses.forEach(item => warehouse.add(new Option(item.name, item.id)));
                     if (res.warehouses.some(item => String(item.id) === selectedWarehouse))
                         warehouse.value = selectedWarehouse;
@@ -256,13 +259,14 @@
         }
 
         function renderIngredientOptions() {
-            const warehouseId = document.getElementById('selectRecipeWarehouse').value;
+            const warehouseId = Number(document.getElementById('selectRecipeWarehouse').value);
             const select = document.getElementById('selectIngredientId');
             const selectedId = select.value;
-            const ingredients = availableIngredients.filter(item => !warehouseId || String(item.warehouseId) === warehouseId);
+            const ingredients = availableIngredients.filter(item => !warehouseId || item.issueWarehouseId === warehouseId ||
+                item.stockLocations.some(location => location.warehouseId === warehouseId));
             select.replaceChildren(new Option(ingredients.length ? '-- Chọn nguyên liệu --' : 'Kho này chưa có nguyên liệu phù hợp.', ''));
             ingredients.forEach(item => {
-                const warehouseLabel = !warehouseId && item.warehouseName ? ' · ' + item.warehouseName : '';
+                const warehouseLabel = !warehouseId && item.issueWarehouseName ? ' · ' + item.issueWarehouseName : '';
                 select.add(new Option(`${item.id} - ${item.name} (${item.unit})${warehouseLabel}`, item.id));
             });
             if (ingredients.some(item => item.id === selectedId)) select.value = selectedId;
@@ -310,7 +314,7 @@
                             <div class="fw-bold drink-title">${drink.name}</div>
                             <div class="d-flex justify-content-between text-muted small mt-2">
                                 <span><i class="fa-solid fa-layer-group me-1"></i>${drink.category}</span>
-                                <span class="fw-semibold text-dark">${(drink.base_price || 0).toLocaleString('vi-VN')} đ</span>
+                                <span class="fw-semibold text-dark">${drink.min_size_price == null ? 'Chưa có giá size' : `Từ ${drink.min_size_price.toLocaleString('vi-VN')} đ`}</span>
                             </div>
                         </div>
                     `;
@@ -338,9 +342,14 @@
                 $('#detailName').text(res.product.name);
                 $('#detailCode').text(`MÃ SP: ${res.product.id}`);
                 $('#detailDesc').text(res.product.desc || 'Chưa có mô tả định lượng.');
-                $('#statPrice').html(`${(res.product.base_price || 0).toLocaleString('vi-VN')} <small class="fs-6">đ</small>`);
-
                 currentSizes = res.sizes || [];
+                const prices = currentSizes.map(size => size.price_add);
+                const minPrice = prices.length ? Math.min(...prices) : null;
+                const maxPrice = prices.length ? Math.max(...prices) : null;
+                const priceRange = minPrice === null ? 'Chưa có giá size' : minPrice === maxPrice
+                    ? `${minPrice.toLocaleString('vi-VN')} đ`
+                    : `${minPrice.toLocaleString('vi-VN')}–${maxPrice.toLocaleString('vi-VN')} đ`;
+                $('#statPrice').text(priceRange);
 
                 // Render Size Tabs
                 let tabsContainer = $('#sizeTabsContainer');
@@ -354,9 +363,9 @@
 
                 if (currentSizes.length > 0) {
                     currentSizes.forEach(s => {
-                        let addPrice = (s.price_add > 0) ? ` (+${s.price_add.toLocaleString('vi-VN')}đ)` : '';
-                        tabsContainer.append(`<div class="size-tab" data-sizeid="${s.size_id}">${s.size_name}${addPrice}</div>`);
-                        modalSizeSelect.append(`<option value="${s.size_id}">${s.size_name}${addPrice}</option>`);
+                        let sizeLabel = `${s.size_name} (${s.price_add.toLocaleString('vi-VN')} đ)`;
+                        tabsContainer.append($('<div>').addClass('size-tab').attr('data-sizeid', s.size_id).text(sizeLabel));
+                        modalSizeSelect.append($('<option>').val(s.size_id).text(sizeLabel));
                     });
                 }
 
@@ -364,6 +373,8 @@
                     $('.size-tab').removeClass('active');$(this).addClass('active');
                     let val = $(this).data('sizeid');
                     currentSizeId = val !== "" ? val : null;
+                    const selectedSize = currentSizes.find(size => size.size_id === currentSizeId);
+                    $('#statPrice').text(selectedSize ? `${selectedSize.price_add.toLocaleString('vi-VN')} đ` : priceRange);
                     renderRecipeTable();
                 });
 
@@ -408,7 +419,10 @@
                         <td class="fw-bold text-dark">${r.ingredient_name}</td>
                         <td class="text-center fw-bold text-success">${Number(r.quantity).toLocaleString('vi-VN')} <small class="text-muted">${r.unit}</small></td>
                         <td class="text-center">${sizeDisplay}</td>
-                        <td class="text-end ${stockClass}">${Number(r.stock).toLocaleString('vi-VN')} ${r.unit}</td>
+                        <td class="text-end ${stockClass}">
+                            ${Number(r.stock).toLocaleString('vi-VN')} ${r.unit}
+                            <div class="small text-muted fw-normal" data-stock-warehouse></div>
+                        </td>
                         <td class="text-center">
                             <button class="btn btn-sm btn-light border text-danger" title="Xóa khỏi công thức" onclick="deleteRecipe('${r.recipe_id}')">
                                 <i class="fa-solid fa-trash"></i>
@@ -416,7 +430,9 @@
                         </td>
                     </tr>
                 `;
-                tbody.append(row);
+                const recipeRow = $(row);
+                recipeRow.find('[data-stock-warehouse]').text(r.warehouse_name);
+                tbody.append(recipeRow);
             });
 
             $('#statCapacity').html(`${minCapacity === Infinity ? 0 : minCapacity} <small class="fs-6">ly</small>`);
@@ -445,6 +461,8 @@
             let qty = parseFloat($('#ingAmount').val());
             let unit = $('#ingUnitDisplay').val();
             let sizeId = $('#selectSizeId').val();
+            const ingredient = availableIngredients.find(item => item.id === ingId);
+            const warehouseId = Number($('#selectRecipeWarehouse').val()) || ingredient?.issueWarehouseId;
 
             if (!ingId) {
                 AppDialog.show("Vui lòng chọn nguyên liệu!");
@@ -467,7 +485,8 @@
                     ingredientId: ingId,
                     quantity: qty,
                     unit: unit,
-                    sizeId: sizeId
+                    sizeId: sizeId,
+                    warehouseId: warehouseId
                 },
                 success: function (res) {
                     if (res.success) {

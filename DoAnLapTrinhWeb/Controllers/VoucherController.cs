@@ -34,11 +34,14 @@ namespace DoAnLapTrinhWeb.Controllers
         // 2. TẠO MÃ GIẢM GIÁ MỚI (GỌI TỪ MODAL AJAX)
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public JsonResult Create(string code, string type, decimal? value, decimal? min_order_amount, DateTime? start_date, DateTime? end_date)
+        public JsonResult Create(string code, string type, decimal? value, decimal? min_order_amount, DateTime? start_date,
+            DateTime? end_date, string minimumRank = "Standard", bool isBirthday = false)
         {
             code = code?.Trim();
+            if (!MembershipRules.IsValidMinimumRank(minimumRank))
+                return Json(new { success = false, message = "Vui lòng chọn hạng tối thiểu hợp lệ." });
             var minimum = min_order_amount.GetValueOrDefault();
-            var error = ValidateCreation(code, type, value, minimum, start_date, end_date);
+            var error = ValidateCreation(code, type, value, minimum, start_date, end_date, isBirthday);
             if (error != null) return Json(new { success = false, message = error });
             code = code.ToUpperInvariant();
 
@@ -58,12 +61,28 @@ namespace DoAnLapTrinhWeb.Controllers
                     voucher = new Voucher
                     {
                         voucher_id = voucherId, code = code, type = type, value = value.Value,
-                        min_order_amount = minimum, start_date = start_date.Value, end_date = end_date.Value,
-                        status = "Active"
+                        min_order_amount = minimum, start_date = start_date.Value,
+                        end_date = isBirthday ? SqlDateTime.MaxValue.Value : end_date.Value,
+                        status = "Active", minimum_rank = minimumRank, is_birthday = isBirthday
                     };
                     db.Vouchers.Add(voucher);
+                    if (isBirthday)
+                    {
+                        db.SaveChanges();
+                        transaction.Commit();
+                        return Json(new { success = true, message = "Đã tạo voucher sinh nhật tự động cho các năm." });
+                    }
+
                     var recipients = db.Users.Where(u => u.role_id == "R03" && u.status == "Active")
-                        .Select(u => new { u.user_id, u.email }).ToList();
+                        .Select(u => new
+                        {
+                            u.user_id, u.email,
+                            Points = u.Customers.Select(c => (int?)c.loyalty_point).FirstOrDefault() ?? 0,
+                            Spend = u.Customers.SelectMany(c => c.Orders).Where(o => o.status == "Completed")
+                                .Sum(o => (decimal?)o.total_amount) ?? 0m
+                        }).ToList()
+                        .Where(u => MembershipRules.MeetsMinimumRank(MembershipRules.GetRank(u.Points, u.Spend), minimumRank))
+                        .ToList();
                     foreach (var recipient in recipients)
                         NotificationService.AddVoucherNotice(db, recipient.user_id, voucher);
                     recipientCount = recipients.Count;
@@ -81,7 +100,8 @@ namespace DoAnLapTrinhWeb.Controllers
             return Json(new { success = true, message = $"Đã tạo voucher và gửi thông báo chuông cho {recipientCount} khách hàng. {emailResult}" });
         }
 
-        private string ValidateCreation(string code, string type, decimal? value, decimal minimum, DateTime? start, DateTime? end)
+        private string ValidateCreation(string code, string type, decimal? value, decimal minimum, DateTime? start,
+            DateTime? end, bool isBirthday)
         {
             if (string.IsNullOrEmpty(code)) return "Vui lòng nhập mã voucher.";
             if (!Regex.IsMatch(code, @"\A[A-Za-z0-9_\-]{1,30}\z"))
@@ -99,10 +119,15 @@ namespace DoAnLapTrinhWeb.Controllers
                 return "Tiền giảm cố định không được vượt mức đơn hàng tối thiểu đã đặt.";
             if (!ModelState.IsValidField("start_date") || !start.HasValue || start.Value < SqlDateTime.MinValue.Value || start.Value > SqlDateTime.MaxValue.Value)
                 return "Vui lòng chọn ngày giờ bắt đầu hợp lệ.";
+            var now = DateTime.Now;
+            var currentMinute = now.AddTicks(-(now.Ticks % TimeSpan.TicksPerMinute));
+            if (start.Value < currentMinute)
+                return "Ngày giờ bắt đầu phải từ thời điểm hiện tại trở đi.";
+            if (isBirthday) return null;
             if (!ModelState.IsValidField("end_date") || !end.HasValue || end.Value < SqlDateTime.MinValue.Value || end.Value > SqlDateTime.MaxValue.Value)
                 return "Vui lòng chọn ngày giờ kết thúc hợp lệ.";
             if (end.Value <= start.Value) return "Ngày giờ kết thúc phải sau ngày giờ bắt đầu.";
-            if (end.Value <= DateTime.Now) return "Ngày giờ kết thúc phải ở tương lai.";
+            if (end.Value <= now) return "Ngày giờ kết thúc phải ở tương lai.";
             return null;
         }
 

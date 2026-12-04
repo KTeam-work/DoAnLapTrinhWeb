@@ -24,5 +24,6 @@ namespace DoAnLapTrinhWeb.Models
         public string Batch { get; set; }
         public DateTime? Expiry { get; set; }
         public decimal Quantity { get; set; }
+        public string Reason { get; set; }
     }
 }

@@ -32,6 +32,14 @@ namespace DoAnLapTrinhWeb.Controllers
         private ActionResult ProfileView(User user, Customer customer)
         {
             ViewBag.Birthday = customer?.birthday;
+            if (user.role_id?.Trim() == "R03")
+            {
+                var points = customer?.loyalty_point ?? 0;
+                var totalSpent = customer == null ? 0m : MembershipRules.GetCompletedOrderSpend(db, customer.customer_id);
+                ViewBag.LoyaltyPoints = points;
+                ViewBag.MembershipRank = MembershipRules.GetRank(points, totalSpent);
+                ViewBag.CompletedOrderSpend = totalSpent;
+            }
             return View("Index", user);
         }
 

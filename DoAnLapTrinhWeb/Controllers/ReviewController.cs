@@ -51,7 +51,7 @@ namespace DoAnLapTrinhWeb.Controllers
                 .ToList();
 
             var userId = RequestAccess.UserId(Session);
-            var customer = string.IsNullOrEmpty(userId)
+            var customer = !RequestAccess.IsCustomer(Session) || string.IsNullOrEmpty(userId)
                 ? null
                 : db.Customers.FirstOrDefault(c => c.user_id == userId);
             var customerReview = customer == null ? null : db.ProductReviews.FirstOrDefault(r =>
